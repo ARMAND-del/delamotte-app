@@ -5183,7 +5183,7 @@ function startSession(u){
 
   renderOrders(); renderDashboard(); updateOrdersBadge();
   if(currentRole==='admin') checkNewOrders();
-  if(currentRole==='admin') listenUsers();   // les autres rôles utilisent la copie locale des comptes
+  if(currentRole==='admin'&&!usersCacheFresh()) usersRefresh().then(function(){ try{updateConducteurSelect();}catch(e){} }).catch(function(){});   // plus d'écoute en direct : relecture seulement si la copie est périmée
   listenChantiers();
   if(currentRole==='admin') ensureChantiersDoc();
   listenOrders();
@@ -5351,7 +5351,7 @@ function saveUser(){
   saves.push(db.collection('users').doc(name).set(userData));
   USERS[name]=userData;
   Promise.all(saves)
-    .then(()=>{showToast(origName?'Utilisateur modifié ✅':'Utilisateur ajouté ✅');renderUsers();})
+    .then(()=>{showToast(origName?'Utilisateur modifié ✅':'Utilisateur ajouté ✅');renderUsers(); usersRefresh().then(function(){renderUsers();}).catch(function(){});})
     .catch(()=>showToast('Erreur lors de la sauvegarde'));
 }
 function editUser(name){
@@ -5379,7 +5379,7 @@ function deleteUser(name){
       delete USERS[name];
       if(name===currentUser) doLogout();
       showToast('Utilisateur supprimé');
-      renderUsers();
+      renderUsers(); usersRefresh().then(function(){renderUsers();}).catch(function(){});
     })
     .catch(()=>showToast('Erreur lors de la suppression'));
 }
@@ -5622,10 +5622,11 @@ function usersPrune(ids){ Object.keys(USERS).forEach(function(n){ if(BASE_USER_N
 
 // Splash + session restore — load Firebase users first
 // comptes : copie gardée 6 h sur l'appareil (évite de relire tous les comptes à chaque ouverture)
-const USERS_TTL=6*3600*1000;
+const USERS_TTL=7*24*3600*1000;
 function usersCacheFresh(){ return Object.keys(getExtraUsers()).length>0 && (Date.now()-parseInt(localStorage.getItem('delamotte_users_t')||'0'))<USERS_TTL; }
 function usersRefresh(){
   return db.collection('users').get().then(function(snap){
+    readCount('users',snap.docs.length);
     snap.docs.forEach(function(d){USERS[d.id]=d.data();});
     usersPrune(snap.docs.map(function(d){return d.id;}));
     saveExtraUsers(Object.fromEntries(snap.docs.map(function(d){return [d.id,d.data()];})));
@@ -5636,6 +5637,7 @@ window.addEventListener('DOMContentLoaded', function(){
   initDark();
   (usersCacheFresh()?Promise.resolve(null):db.collection('users').get()).then(snap=>{
     if(!snap) return;
+    readCount('users',snap.docs.length);
     localStorage.setItem('delamotte_users_t',String(Date.now()));
     // Load existing Firebase users
     snap.docs.forEach(d=>{USERS[d.id]=d.data();});
@@ -6493,12 +6495,12 @@ function quotaBarRender(){
   if(on) el.textContent='⚠️ Quota Firebase du jour atteint — reprise automatique vers '+new Date(parseInt(localStorage.getItem('delamotte_quota_until'))).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+'. Les commandes envoyées sont gardées sur le téléphone et partiront toutes seules.';
 }
 setInterval(quotaBarRender,60000); setTimeout(quotaBarRender,0);
-function readsKey(){ return 'delamotte_reads_'+new Date().toISOString().slice(0,10); }
+function readsKey(){ return 'delamotte_reads_'+new Date().toISOString().slice(0,10)+'_'+(currentUser||''); }   // un compteur PAR COMPTE : changer de compte sur un appareil ne reporte plus les lectures de l'autre
 function readCount(tag,n){
   if(!n) return;
   try{
     const k=readsKey(), o=JSON.parse(localStorage.getItem(k)||'{}'); o[tag]=(o[tag]||0)+n; localStorage.setItem(k,JSON.stringify(o));
-    Object.keys(localStorage).forEach(function(x){ if(x.indexOf('delamotte_reads_')===0&&x!==k) localStorage.removeItem(x); });
+    const day='delamotte_reads_'+new Date().toISOString().slice(0,10); Object.keys(localStorage).forEach(function(x){ if(x.indexOf('delamotte_reads_')===0&&x.indexOf(day)!==0) localStorage.removeItem(x); });
   }catch(e){}
 }
 function readTotal(){ try{ const o=JSON.parse(localStorage.getItem(readsKey())||'{}'); return Object.keys(o).reduce(function(s,k){return s+o[k];},0); }catch(e){ return 0; } }
@@ -6678,7 +6680,7 @@ function showTab(tab){
   if(navCur==='orders'&&tab!=='orders') doneLeaveOrders();
   navCur=tab; navHighlight(tab); navSubRender(tab); updateDoneBadge();
   if(tab==='orders') renderOrders();
-  if(tab==='users'){renderUsers();}
+  if(tab==='users'){renderUsers(); usersRefresh().then(function(){ if(navCur==='users'){ renderUsers(); try{updateConducteurSelect();}catch(e){} } }).catch(function(){});}
   if(tab==='suivi') renderSuivi();
   if(tab==='stats') ensureAllOrders().then(renderStats);
   if(tab==='corbeille') renderCorbeille();
