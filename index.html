@@ -6453,20 +6453,24 @@ function lateBarRender(){
   el.innerHTML=n?'<div style="background:#fdecea;color:#c0392b;border-radius:10px;padding:10px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:0.82rem;font-weight:700"><span>⚠️ '+n+' commande'+(n>1?'s':'')+' avec du matériel à recevoir depuis plus de '+RESTE_ALERT_DAYS+' jours</span><button class="btn-print" style="background:#c0392b" onclick="setFilter(\'late\')">Voir</button></div>':'';
 }
 // accueil des chefs / conducteurs / particuliers : ce qui attend le magasin + ce qui restera à recevoir (commandes déjà en mémoire : 0 lecture)
+let homeResteOpen=false;
+function homeResteToggle(){ homeResteOpen=!homeResteOpen; homeResteRender(); }
 function homeResteRender(){
   const el=document.getElementById('homeReste'); if(!el) return;
-  if(currentRole==='admin'||currentRole==='comptable'||!currentUser){ el.style.display='none'; el.innerHTML=''; return; }
+  if(!currentUser){ el.style.display='none'; el.innerHTML=''; return; }
   const vis=getVisibleOrders(getOrders()).filter(function(o){return !o.deleted;});
-  const pend=vis.filter(function(o){return o.status==='pending';}).length;
+  const own=(currentRole!=='admin'&&currentRole!=='comptable');
+  const pend=own?vis.filter(function(o){return o.status==='pending';}).length:0;
   const rs=sortOrdersDesc(vis.filter(function(o){return (o.reste||[]).length>0;}));
   if(!pend&&!rs.length){ el.style.display='none'; el.innerHTML=''; return; }
   el.style.display='block';
-  el.innerHTML='<div style="background:var(--white);border:1.5px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px">'
-    +'<div style="display:flex;gap:14px;flex-wrap:wrap;font-weight:700;font-size:0.9rem;margin-bottom:'+(rs.length?'8':'0')+'px">'
-    +'<span style="color:var(--orange)">📋 '+pend+' en attente du magasin</span>'
-    +'<span style="color:'+(rs.length?'#856404':'var(--green)')+'">⏳ '+rs.length+' commande'+(rs.length>1?'s':'')+' avec du matériel qui restera à recevoir</span></div>'
-    +rs.map(function(o){ return '<div style="border-top:1px solid var(--border);padding-top:6px;margin-top:6px"><div style="font-size:0.78rem;font-weight:700"><span class="suivi-order-id">'+editEsc(o.id)+'</span> — 🏗️ '+editEsc(o.chantier||'')+' <span style="font-weight:400;color:var(--muted)">('+editEsc(o.date||'')+')</span></div>'+resteHtml(o)+'</div>'; }).join('')
-    +'</div>';
+  el.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
+    +(own?'<span style="font-weight:700;font-size:0.88rem;color:var(--orange)">📋 '+pend+' en attente du magasin</span>':'')
+    +(rs.length?'<button class="btn-print" style="padding:8px 14px;font-size:0.84rem;background:'+(homeResteOpen?'#856404':'#e67e22')+'" onclick="homeResteToggle()">⏳ Restera à recevoir ('+rs.length+') '+(homeResteOpen?'▲':'▼')+'</button>':'')
+    +'</div>'
+    +(rs.length&&homeResteOpen?'<div style="background:var(--white);border:1.5px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;max-height:60vh;overflow-y:auto">'
+      +rs.map(function(o){ return '<div style="border-bottom:1px solid var(--border);padding:6px 0"><div style="font-size:0.78rem;font-weight:700"><span class="suivi-order-id">'+editEsc(o.id)+'</span> — 🏗️ '+editEsc(o.chantier||'')+' <span style="font-weight:400;color:var(--muted)">('+editEsc(o.date||'')+')</span></div>'+resteHtml(o)+'</div>'; }).join('')
+      +'</div>':'');
 }
 function resteDailyAlert(){
   const n=resteLateList().length; if(!n) return;
