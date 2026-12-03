@@ -449,6 +449,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
       </div>
       <div id="outboxBox" style="display:none"></div>
       <div id="lateBar" style="display:none"></div>
+      <div id="homeReste" style="display:none"></div>
       <div id="notifBar" style="display:none"></div>
       <div class="stats-bar" id="statsBar"></div>
       <div class="filter-bar" id="filterBar"></div>
@@ -514,6 +515,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
     </div>
   <!-- SUIVI CHANTIERS -->
   <div id="tabSuivi" style="display:none">
+    <div id="suiviTools" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"></div>
     <div id="suiviContent"></div>
   </div>
   <div id="tabStats" style="display:none">
@@ -595,10 +597,11 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
 <div id="retourModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:300;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;">
   <div style="background:var(--white);border-radius:16px;padding:20px;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.3);box-sizing:border-box;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <h3 style="color:#e67e22;font-size:1rem;">↩️ Nouveau bon de retour</h3>
+      <h3 id="retTitle" style="color:#e67e22;font-size:1rem;">↩️ Nouveau bon de retour</h3>
       <button onclick="closeRetourModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--muted);">✕</button>
     </div>
-    <p style="font-size:0.8rem;color:var(--muted);">Matériel rendu au magasin. Le stock ne bouge qu'une fois le bon traité par le magasin.</p>
+    <div id="retEditWarn" style="display:none;background:#fff3cd;color:#856404;border-radius:8px;padding:10px 12px;font-size:0.8rem;margin-bottom:8px;">⚠️ Bon déjà traité : le stock n'est <b>pas</b> recalculé par cette modification. Pour corriger proprement : « Annuler le traitement », modifier, puis traiter à nouveau.</div>
+    <p id="retIntro" style="font-size:0.8rem;color:var(--muted);">Matériel rendu au magasin. Le stock ne bouge qu'une fois le bon traité par le magasin.</p>
     <div id="retChantierBlock"><label style="font-size:0.78rem;font-weight:700;color:var(--muted);display:block;margin:10px 0 4px;">Chantier *</label>
       <div class="chantier-picker">
         <div id="retPickerSearchWrap"><div class="picker-field"><input type="text" id="retPickerInput" placeholder="Choisir ou taper un chantier *" oninput="pickerSearch('ret')" onfocus="pickerSearch('ret')" onkeydown="pickerKey(event,'ret')" autocomplete="off"><button type="button" class="picker-arrow" onclick="pickerToggle('ret')" aria-label="Ouvrir la liste">▼</button></div><div id="retPickerList" class="picker-list" style="display:none"></div></div>
@@ -619,7 +622,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
     </div>
     <div style="display:flex;gap:10px;margin-top:16px;">
       <button onclick="closeRetourModal()" style="flex:1;padding:12px;background:var(--gray);border:none;border-radius:8px;font-size:0.9rem;cursor:pointer;color:var(--text);">Annuler</button>
-      <button onclick="saveRetour()" style="flex:2;padding:12px;background:#e67e22;color:#fff;border:none;border-radius:8px;font-size:0.9rem;font-weight:700;cursor:pointer;">✅ Envoyer le bon de retour</button>
+      <button id="retSaveBtn" onclick="saveRetour()" style="flex:2;padding:12px;background:#e67e22;color:#fff;border:none;border-radius:8px;font-size:0.9rem;font-weight:700;cursor:pointer;">✅ Envoyer le bon de retour</button>
     </div>
   </div>
 </div>
@@ -746,7 +749,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
     </div>
 
     <div id="deliveryMissingMsg" style="display:none;background:#fff3cd;border-radius:8px;padding:10px;font-size:0.82rem;color:#856404;margin-bottom:12px;">
-      ⚠️ Ce qui n'est pas donné (articles non cochés, ou quantité donnée plus petite) sera inclus dans le <b>bon fournisseur</b> automatiquement et noté « <b>reste à recevoir</b> » sur la commande pour le chef.
+      ⚠️ Ce qui n'est pas donné (articles non cochés, ou quantité donnée plus petite) sera inclus dans le <b>bon fournisseur</b> automatiquement et noté « <b>restera à recevoir</b> » sur la commande pour le chef.
     </div>
 
     <div style="display:flex;gap:10px;">
@@ -873,8 +876,10 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
       <button onclick="closeCommentModal()" style="background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--muted);">✕</button>
     </div>
     <div id="commentsList" style="max-height:300px;overflow-y:auto;margin-bottom:16px;"></div>
+    <div id="cmtPhotoPrev" style="display:none;margin-bottom:8px;align-items:center;gap:8px;"></div>
     <div style="display:flex;gap:8px;">
-      <input type="text" id="commentInput" placeholder="Écrire un commentaire..." style="flex:1;padding:10px 12px;border:2px solid var(--border);border-radius:8px;font-size:0.9rem;background:var(--white);color:var(--text);">
+      <label title="Joindre une photo" style="padding:10px 12px;background:var(--gray);border-radius:8px;cursor:pointer;font-size:1rem;display:flex;align-items:center;">📷<input type="file" accept="image/*" style="display:none" onchange="cmtPhotoPick(event)"></label>
+      <input type="text" id="commentInput" placeholder="Écrire un commentaire..." style="flex:1;min-width:0;padding:10px 12px;border:2px solid var(--border);border-radius:8px;font-size:0.9rem;background:var(--white);color:var(--text);">
       <button onclick="sendComment()" style="padding:10px 16px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">Envoyer</button>
     </div>
   </div>
@@ -6447,6 +6452,22 @@ function lateBarRender(){
   el.style.display=n?'block':'none';
   el.innerHTML=n?'<div style="background:#fdecea;color:#c0392b;border-radius:10px;padding:10px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:0.82rem;font-weight:700"><span>⚠️ '+n+' commande'+(n>1?'s':'')+' avec du matériel à recevoir depuis plus de '+RESTE_ALERT_DAYS+' jours</span><button class="btn-print" style="background:#c0392b" onclick="setFilter(\'late\')">Voir</button></div>':'';
 }
+// accueil des chefs / conducteurs / particuliers : ce qui attend le magasin + ce qui restera à recevoir (commandes déjà en mémoire : 0 lecture)
+function homeResteRender(){
+  const el=document.getElementById('homeReste'); if(!el) return;
+  if(currentRole==='admin'||currentRole==='comptable'||!currentUser){ el.style.display='none'; el.innerHTML=''; return; }
+  const vis=getVisibleOrders(getOrders()).filter(function(o){return !o.deleted;});
+  const pend=vis.filter(function(o){return o.status==='pending';}).length;
+  const rs=sortOrdersDesc(vis.filter(function(o){return (o.reste||[]).length>0;}));
+  if(!pend&&!rs.length){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='block';
+  el.innerHTML='<div style="background:var(--white);border:1.5px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px">'
+    +'<div style="display:flex;gap:14px;flex-wrap:wrap;font-weight:700;font-size:0.9rem;margin-bottom:'+(rs.length?'8':'0')+'px">'
+    +'<span style="color:var(--orange)">📋 '+pend+' en attente du magasin</span>'
+    +'<span style="color:'+(rs.length?'#856404':'var(--green)')+'">⏳ '+rs.length+' commande'+(rs.length>1?'s':'')+' avec du matériel qui restera à recevoir</span></div>'
+    +rs.map(function(o){ return '<div style="border-top:1px solid var(--border);padding-top:6px;margin-top:6px"><div style="font-size:0.78rem;font-weight:700"><span class="suivi-order-id">'+editEsc(o.id)+'</span> — 🏗️ '+editEsc(o.chantier||'')+' <span style="font-weight:400;color:var(--muted)">('+editEsc(o.date||'')+')</span></div>'+resteHtml(o)+'</div>'; }).join('')
+    +'</div>';
+}
 function resteDailyAlert(){
   const n=resteLateList().length; if(!n) return;
   const key='delamotte_lateAlert_'+currentUser, today=new Date().toISOString().slice(0,10);
@@ -6890,18 +6911,59 @@ function addVariantToCart(leadCode){
   saveCart();
 }
 function changeQty(code,d){const i=document.getElementById('qty_'+code);if(i)i.value=Math.max(1,(parseInt(i.value)||1)+d);}
-function saveCart(){
-  if(retourMode) return;   // le bon de retour n'écrase jamais le panier de commande mémorisé
-  localStorage.setItem('delamotte_cart_'+currentUser, JSON.stringify({
+// ===== PANIER SYNCHRONISÉ entre appareils : 1 seul document par personne (carts/<nom>).
+//  Écriture : 4 s après la dernière modification. Lecture : 1 seule à l'ouverture, puis au plus 1 toutes les 10 min au retour dans l'appli.
+let cartPushT=null, cartPullAt=0, cartPulling=false;
+function cartTsGet(){ try{ return parseInt(localStorage.getItem('delamotte_cartts_'+currentUser)||'0')||0; }catch(e){ return 0; } }
+function cartTsSet(t){ try{ localStorage.setItem('delamotte_cartts_'+currentUser,String(t)); }catch(e){} }
+function cartPayload(){
+  return JSON.parse(JSON.stringify({
     cart,
     chantier:document.getElementById('cartChantier')?.value||'',
     livraison:document.getElementById('cartLivraison')?.value||'entreprise',
     comment:document.getElementById('cartComment')?.value||''
   }));
 }
+function cartPushSchedule(){
+  if(!currentUser||typeof db==='undefined') return;
+  if(cartPushT) clearTimeout(cartPushT);
+  const u=currentUser;
+  cartPushT=setTimeout(function(){
+    cartPushT=null; if(u!==currentUser||quotaPaused()) return;
+    const d=cartPayload(); d.ts=cartTsGet();
+    db.collection('carts').doc(u).set(d).catch(function(){});
+  },4000);
+}
+function saveCart(){
+  if(retourMode) return;   // le bon de retour n'écrase jamais le panier de commande mémorisé
+  localStorage.setItem('delamotte_cart_'+currentUser, JSON.stringify(cartPayload()));
+  cartTsSet(Date.now()); cartPushSchedule();
+}
+function cartPull(force){
+  if(!currentUser||retourMode||cartPulling||typeof db==='undefined'||quotaPaused()) return;
+  if(!force&&Date.now()-cartPullAt<600000) return;
+  cartPullAt=Date.now(); cartPulling=true; const u=currentUser;
+  db.collection('carts').doc(u).get().then(function(doc){
+    readCount('panier',1); cartPulling=false;
+    if(u!==currentUser||!doc.exists) return;
+    const d=doc.data()||{};
+    if(!(d.ts>cartTsGet())) return;   // le panier de cet appareil est déjà le plus récent
+    cart=d.cart||[];
+    try{ localStorage.setItem('delamotte_cart_'+u,JSON.stringify({cart:cart,chantier:d.chantier||'',livraison:d.livraison||'entreprise',comment:d.comment||''})); }catch(e){}
+    cartTsSet(d.ts);
+    updateCartCount();
+    if(d.chantier) pickerSetValue('cart',d.chantier); else { const c=document.getElementById('cartChantier'); if(c){c.value=''; pickerSync('cart');} }
+    setLivraison(d.livraison||'entreprise');
+    const el=document.getElementById('cartComment'); if(el) el.value=d.comment||'';
+    try{ renderCartItems(); }catch(e){}
+    if(cart.length) showToast('🛒 Panier récupéré depuis ton autre appareil');
+  }).catch(function(e){ cartPulling=false; if(e&&e.code==='resource-exhausted') quotaPauseSet(); });
+}
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') cartPull(false); });
 function loadCart(){
   try{
     const saved=localStorage.getItem('delamotte_cart_'+currentUser);
+    setTimeout(function(){ cartPull(true); },1500);   // 1 lecture : récupère le panier d'un autre appareil s'il est plus récent
     if(!saved) return;
     const data=JSON.parse(saved);
     cart=data.cart||[];
@@ -6923,6 +6985,7 @@ function clearCart(){
   setLivraison('entreprise');
   pickerSync('cart');
   localStorage.removeItem('delamotte_cart_'+currentUser);
+  cartTsSet(Date.now()); cartPushSchedule();   // le panier vidé (commande envoyée) se vide aussi sur l'autre appareil
 }
 
 function addToCart(code,nom){
@@ -7344,7 +7407,7 @@ function renderOrders(){
   const pending=vis.filter(o=>o.status==='pending').length;
   const cutW=ordersCutoff(), visW=vis.filter(o=>o.status==='pending'||String(o.createdAt||'')>=cutW), done=visW.filter(o=>o.status==='done').length;   // compteurs : 35 derniers jours + en attente (identiques PC / téléphone)
   updateOrdersBadge();
-  notifBarRender(); updateDoneBadge(); outboxUpdateUI(); lateBarRender();
+  notifBarRender(); updateDoneBadge(); outboxUpdateUI(); lateBarRender(); homeResteRender();
   renderDashboard();
   document.getElementById('statsBar').innerHTML=`
     <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${pending}</div><div class="stat-label">En attente</div></div>`+totauxCard();
@@ -7641,7 +7704,8 @@ function updateRetoursBadge(){
 function openRetourModal(){ startRetourMode(); }    // bouton « Nouveau bon de retour »
 function openRetourForm(){
   if(currentRole==='comptable'){showToast('Accès en lecture seule');return;}
-  retourState={items:retourMode?cart:[],bad:{}};      // en mode retour, la liste du bon EST le panier du catalogue
+  retourState={items:retourMode?cart:[],bad:{},editId:null};      // en mode retour, la liste du bon EST le panier du catalogue
+  retourEditUi(false);
   document.getElementById('retChantierSel').value='';
   pickerSetOptions('ret');
   document.getElementById('retChef').value=currentUser;
@@ -7655,6 +7719,53 @@ function openRetourForm(){
 }
 
 function closeRetourModal(){ document.getElementById('retourModal').style.display='none'; retourState=null; }
+// ----- modification d'un bon de retour (comme pour les commandes) : magasin, ou l'auteur tant que le bon n'est pas traité
+function retourEditUi(on,done){
+  const t=document.getElementById('retTitle'), b=document.getElementById('retSaveBtn'), w=document.getElementById('retEditWarn'), i=document.getElementById('retIntro');
+  if(t) t.textContent=on?'✏️ Modifier le bon de retour':'↩️ Nouveau bon de retour';
+  if(b) b.textContent=on?'💾 Enregistrer les modifications':'✅ Envoyer le bon de retour';
+  if(w) w.style.display=(on&&done)?'block':'none';
+  if(i) i.style.display=on?'none':'';
+}
+function retourCanEdit(r){ return !!r&&!r.deleted&&currentRole!=='comptable'&&(currentRole==='admin'||(r.user===currentUser&&r.status==='pending')); }
+function openRetourEdit(id){
+  const r=retoursCache.find(function(x){return x.id===id;})||retoursAll().find(function(x){return x.id===id;});
+  if(!retourCanEdit(r)){showToast('Action non autorisée');return;}
+  if(retourMode){showToast('Termine d\'abord le bon de retour en cours');return;}
+  retourState={items:(r.items||[]).map(function(it){return Object.assign({},it);}),origItems:(r.items||[]).map(function(it){return Object.assign({},it);}),bad:{},editId:id};
+  retourEditUi(true,r.status==='received');
+  pickerSetOptions('ret'); pickerSetValue('ret',r.chantier);
+  document.getElementById('retChef').value=r.renduPar||r.user||'';
+  const ms=RETOUR_MOTIFS.slice(); if(r.motif&&ms.indexOf(r.motif)===-1) ms.unshift(r.motif);
+  document.getElementById('retMotif').innerHTML=ms.map(function(m){return '<option value="'+editEsc(m)+'"'+(m===r.motif?' selected':'')+'>'+editEsc(m)+'</option>';}).join('');
+  document.getElementById('retComment').value=r.comment||'';
+  document.getElementById('retAddSearch').value=''; document.getElementById('retAddResults').innerHTML='';
+  renderRetourItems();
+  const cont=document.getElementById('retContinue'); if(cont) cont.style.display='none';
+  document.getElementById('retourModal').style.display='flex';
+}
+function saveRetourEdit(){
+  const r=retoursCache.find(function(x){return x.id===retourState.editId;});
+  if(!retourCanEdit(r)){showToast('Action non autorisée');return;}
+  const upd={items:retourState.items.map(function(it){return Object.assign({},it);})};
+  const changes=editItemsDiff(retourState.origItems,upd.items);
+  const chantier=document.getElementById('retChantierSel').value.trim();
+  if(!chantier){showToast('⚠️ Choisis un chantier dans la liste');return;}
+  if(chantier!==r.chantier){ upd.chantier=chantier; upd.service=chantierSvcByName(chantier); changes.push('chantier : '+r.chantier+' → '+chantier); }
+  const renduPar=document.getElementById('retChef').value.trim()||r.renduPar||currentUser;
+  if(renduPar!==(r.renduPar||'')){ upd.renduPar=renduPar; changes.push('rendu par : '+(r.renduPar||'')+' → '+renduPar); }
+  const motif=document.getElementById('retMotif').value;
+  if(motif!==(r.motif||'')){ upd.motif=motif; changes.push('motif : '+(r.motif||'')+' → '+motif); }
+  const cm=document.getElementById('retComment').value.trim();
+  if(cm!==(r.comment||'')){ upd.comment=cm; changes.push('commentaire modifié'); }
+  if(!changes.length){showToast('Aucune modification');closeRetourModal();return;}
+  const now=new Date().toISOString();
+  upd.modifiedAt=now; upd.modifiedBy=currentUser;
+  upd.editLog=(r.editLog||[]).concat([{date:now,by:currentUser,changes:changes}]);
+  db.collection('retours').doc(r.id).update(upd)
+    .then(function(){showToast('Bon de retour modifié ✅');closeRetourModal();})
+    .catch(function(e){showToast('❌ Non enregistré'+((e&&e.code)?' ('+e.code+')':''));});
+}
 function renderRetourItems(){
   const el=document.getElementById('retItems');
   if(!retourState.items.length){el.innerHTML='<div style="color:var(--muted);font-size:0.85rem;padding:10px 0">Aucun article : ajoute le matériel rendu ci-dessous.</div>';return;}
@@ -7708,6 +7819,7 @@ function saveRetour(){
   if(!retourState) return;
   if(Object.keys(retourState.bad).length){showToast('⚠️ Une quantité est invalide (minimum 1)');return;}
   if(!retourState.items.length){showToast('⚠️ Ajoute au moins un article');return;}
+  if(retourState.editId) return saveRetourEdit();
   const chantier=document.getElementById('retChantierSel').value.trim();
   if(!chantier||!pickerList().some(function(c){return c.name===chantier;})){showToast('⚠️ Choisis un chantier dans la liste');return;}
   const service=chantierSvcByName(chantier);
@@ -7763,8 +7875,10 @@ function renderRetoursList(){
       +'<div style="font-size:0.78rem;color:var(--muted);margin:4px 0;overflow-wrap:anywhere">'+editEsc(r.date||'')+' · '+editEsc(r.chantier||'')+(r.nomChantier?' — '+editEsc(r.nomChantier):'')+' · rendu par '+editEsc(r.renduPar||r.user||'')+' · '+editEsc(r.motif||'')+'</div>'
       +'<div style="font-size:0.82rem;margin:6px 0;overflow-wrap:anywhere">'+(r.items||[]).map(function(it){return '• '+retourItemLine(it);}).join('<br>')+'</div>'
       +(r.comment?'<div style="font-size:0.78rem;font-style:italic;margin-bottom:6px;overflow-wrap:anywhere">💬 '+editEsc(r.comment)+'</div>':'')
+      +orderEditInfoHtml(r)
       +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
       +'<button onclick="printRetour(\''+r.id+'\')" style="'+bt+'background:#0077b6;">🖨️ Bon</button>'
+      +(retourCanEdit(r)?'<button onclick="openRetourEdit(\''+r.id+'\')" style="'+bt+'background:#2980b9;">✏️ Modifier</button>':'')
       +(canReceive?'<button onclick="retourReceiveOpen(\''+r.id+'\')" style="'+bt+'background:#27ae60;">✅ Traitée</button>':'')
       +(currentRole==='admin'&&r.status==='received'?'<button onclick="retourUndo(\''+r.id+'\')" style="'+bt+'background:#e67e22;">↩️ Annuler le traitement</button>':'')
       +(canDelete?'<button onclick="deleteRetour(\''+r.id+'\')" style="'+bt+'background:var(--red);">🗑️ '+(currentRole==='admin'?'Supprimer':'Annuler')+'</button>':'')
@@ -7887,7 +8001,7 @@ function resteHtml(o){
   if(r.length){
     const btn='padding:3px 9px;font-size:0.72rem;background:#27ae60';
     html+='<div style="background:'+(late?'#fdecea':'#fff3cd')+';color:'+(late?'#c0392b':'#856404')+';border-radius:8px;padding:8px 10px;margin:6px 0;font-size:0.78rem;'+(late?'border:1px solid #e74c3c;':'')+'">'
-      +'<div style="font-weight:700;margin-bottom:3px">'+(late?'⚠️ Reste à recevoir depuis '+days+' jours':'⏳ Reste à recevoir')+(can&&currentRole!=='admin'?' <span style="font-weight:400">— cliquez « Reçu » quand le matériel est arrivé</span>':(late&&currentRole==='admin'?' <span style="font-weight:400">— pensez à relancer le fournisseur</span>':''))+'</div>'
+      +'<div style="font-weight:700;margin-bottom:3px">'+(late?'⚠️ Restera à recevoir — en attente depuis '+days+' jours':'⏳ Restera à recevoir')+(can&&currentRole!=='admin'?' <span style="font-weight:400">— cliquez « Reçu » quand le matériel est arrivé</span>':(late&&currentRole==='admin'?' <span style="font-weight:400">— pensez à relancer le fournisseur</span>':''))+'</div>'
       +r.map(function(x,i){ return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0"><span>• '+editEsc(x.nom)+' × <b>'+x.qty+'</b></span>'+(can?'<button class="btn-print" style="'+btn+'" onclick="resteRecu(\''+o.id+'\','+i+')">✅ Reçu</button>':'')+'</div>'; }).join('')
       +(can&&r.length>1?'<div style="text-align:right;margin-top:4px"><button class="btn-print" style="'+btn+'" onclick="resteRecu(\''+o.id+'\',-1)">✅ Tout reçu</button></div>':'')
       +'</div>';
@@ -7915,7 +8029,7 @@ function markDone(id){
 
   // Build items list with stock info
   let hasMissing=false;
-  document.getElementById('deliveryItemsList').innerHTML='<div style="font-size:0.72rem;color:var(--muted);margin-bottom:6px;">☑ <b>Donné</b> : la quantité que tu remets maintenant (le reste est commandé chez le fournisseur et noté « reste à recevoir » pour le chef). <b>Réappro</b> : la quantité donnée est ajoutée à la liste à recommander ; décochez-le pour une référence à ne pas recommander.</div>'+order.items.map((item,i)=>{
+  document.getElementById('deliveryItemsList').innerHTML='<div style="font-size:0.72rem;color:var(--muted);margin-bottom:6px;">☑ <b>Donné</b> : la quantité que tu remets maintenant (le reste est commandé chez le fournisseur et noté « restera à recevoir » pour le chef). <b>Réappro</b> : la quantité donnée est ajoutée à la liste à recommander ; décochez-le pour une référence à ne pas recommander.</div>'+order.items.map((item,i)=>{
     const stockQty=stockOf(item.code,svcO);
     const enStock=stockQty>=item.qty;
     const stockPartiel=stockQty>0&&stockQty<item.qty;
@@ -7965,7 +8079,7 @@ function updateMissingMsg(){
     const gw=document.getElementById('giveWrap_'+i); if(gw) gw.style.display=chk?'flex':'none';
     let rest=it.qty;
     if(chk){ const gi=document.getElementById('give_'+i); let g=gi?parseInt(gi.value):it.qty; if(isNaN(g)) g=it.qty; g=Math.max(0,Math.min(g,it.qty)); rest=it.qty-g; }
-    const rs=document.getElementById('rest_'+i); if(rs) rs.textContent=(chk&&rest>0)?('→ reste à recevoir : '+rest):'';
+    const rs=document.getElementById('rest_'+i); if(rs) rs.textContent=(chk&&rest>0)?('→ restera à recevoir : '+rest):'';
     if(rest>0) hasMissing=true;
   });
   document.getElementById('deliveryMissingMsg').style.display=hasMissing?'block':'none';
@@ -7987,7 +8101,7 @@ function confirmMarkDone(){
   const lines=order.items.map((it,i)=>({it:it,i:i,g:givenOf(i,it)}));   // g = quantité réellement donnée à la remise
   const reaOf=function(i){ const c=document.getElementById('rea_'+i); return c?c.checked:true; };   // « Réappro » décoché : cette ligne n'ira pas dans la liste à recommander
   // Items non en stock (décochés) → bon fournisseur
-  const missingItems=lines.filter(l=>l.g<l.it.qty).map(l=>Object.assign({},l.it,{qty:l.it.qty-l.g}));   // ce qui n'est pas donné : bon fournisseur + « reste à recevoir »
+  const missingItems=lines.filter(l=>l.g<l.it.qty).map(l=>Object.assign({},l.it,{qty:l.it.qty-l.g}));   // ce qui n'est pas donné : bon fournisseur + « restera à recevoir »
   update.reste=missingItems.map(m=>({code:m.code,nom:m.nom,qty:m.qty})); update.hasReste=missingItems.length>0;
 
   const now=new Date().toISOString();
@@ -8181,11 +8295,27 @@ function clearDateFilter(){
   renderOrders();
 }
 
+let suiviOnlyReste=false;
+function suiviToggleReste(){ suiviOnlyReste=!suiviOnlyReste; renderSuivi(); }
+function suiviLoadAll(){ if(!heavyGuard('Le chargement de tout l\'historique',"l'historique des commandes")) return; showToast('Chargement de l\'historique...'); ensureAllOrders().then(function(){ updateOlderBox(); showToast('✅ Historique complet chargé'); renderSuivi(); }); }
+// total « restera à recevoir » d'un chantier : lignes regroupées par article (calculé sur les commandes déjà en mémoire : 0 lecture)
+function suiviResteSummary(list){
+  const m={};
+  list.forEach(function(o){ (o.reste||[]).forEach(function(x){ const k=x.code||x.nom; if(!m[k]) m[k]={nom:x.nom,qty:0,late:false}; m[k].qty+=(+x.qty||0); if(resteLate(o)) m[k].late=true; }); });
+  return Object.keys(m).map(function(k){return m[k];});
+}
 function renderSuivi(){
   const all=getOrders();
   const el=document.getElementById('suiviContent');
-  const orders=getVisibleOrders(all);
-  if(!orders.length){el.innerHTML='<div class="suivi-empty">📭 Aucune commande pour le moment</div>';return;}
+  let orders=getVisibleOrders(all).filter(function(o){return !o.deleted;});
+  const tools=document.getElementById('suiviTools');
+  if(tools){
+    const nR=orders.filter(function(o){return (o.reste||[]).length>0;}).length;
+    tools.innerHTML='<button class="btn-print" style="padding:7px 12px;font-size:0.8rem;'+(suiviOnlyReste?'background:#e67e22':'background:var(--muted)')+'" onclick="suiviToggleReste()">'+(suiviOnlyReste?'✅ ':'')+'⏳ Restera à recevoir seulement ('+nR+')</button>'
+      +(ordersAllLoaded?'<span style="font-size:0.75rem;color:var(--muted)">📚 Historique complet affiché</span>':'<button class="btn-print" style="padding:7px 12px;font-size:0.8rem;background:var(--blue)" onclick="suiviLoadAll()">📚 Voir tout l\'historique</button><span style="font-size:0.72rem;color:var(--muted)">Affiché : '+ordersWindowDays()+' derniers jours + commandes en attente ou avec reliquat</span>');
+  }
+  if(suiviOnlyReste) orders=orders.filter(function(o){return (o.reste||[]).length>0;});
+  if(!orders.length){el.innerHTML='<div class="suivi-empty">'+(suiviOnlyReste?'✅ Rien ne restera à recevoir':'📭 Aucune commande pour le moment')+'</div>';return;}
   const own=(currentRole==='chef'||currentRole==='particulier'||currentRole==='atelier');
   const title=own?'📋 Mes commandes':currentRole==='conducteur'
     ?(mySvcs().length>1?'🏗️ Commandes des 2 services — suivi par chantier':(mySvcs()[0]==='particulier'?'🏠 Commandes du service 001 — suivi par chantier':'🏗️ Commandes des gros chantiers — suivi par chantier'))
@@ -8227,11 +8357,12 @@ function renderSuivi(){
         <div class="suivi-chantier-stats">
           ${data.pending>0?`<span class="suivi-badge suivi-badge-pending">⏳ ${data.pending} en attente</span>`:''}
           ${data.done>0?`<span class="suivi-badge suivi-badge-done">✅ ${data.done} traitée(s)</span>`:''}
+          ${suiviResteBadge(data.orders)}
           ${canSeeValues()?`<span class="suivi-badge" style="background:#eef2f7;color:var(--blue)">💶 ${fmtEur(data.val)}</span>`:''}
         </div>
       </div>
       <div class="suivi-orders" id="suivi-${chantier.replace(/\s/g,'_').replace(/[^a-zA-Z0-9_]/g,'')}">
-        ${rows}
+        ${suiviResteBlock(data.orders)}${rows}
       </div>
     </div>`;
   }).join('');
@@ -8245,6 +8376,12 @@ function renderSuivi(){
   });
 }
 
+function suiviResteBadge(list){ const n=suiviResteSummary(list).length; return n?'<span class="suivi-badge" style="background:#fff3cd;color:#856404">⏳ '+n+' réf. restera à recevoir</span>':''; }
+function suiviResteBlock(list){
+  const r=suiviResteSummary(list); if(!r.length) return '';
+  return '<div style="background:#fff3cd;color:#856404;border-radius:8px;padding:8px 10px;margin:6px 0 10px;font-size:0.78rem"><div style="font-weight:700;margin-bottom:3px">⏳ Restera à recevoir sur ce chantier</div>'
+    +r.map(function(x){return '<div>• '+editEsc(x.nom)+' × <b>'+x.qty+'</b>'+(x.late?' <span style="color:#c0392b;font-weight:700">⚠️ en retard</span>':'')+'</div>';}).join('')+'</div>';
+}
 function toggleSuivi(chantier){
   const id='suivi-'+chantier.replace(/\s/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
   const el=document.getElementById(id);
@@ -9016,7 +9153,8 @@ function openCommentModal(orderId){
         return `<div style="display:flex;flex-direction:column;align-items:${isAdmin?'flex-end':'flex-start'}">
           <div class="comment-bubble ${isAdmin?'comment-admin':'comment-other'}">
             <div class="comment-meta">${editEsc(c.user)} — ${editEsc(c.date)}</div>
-            <div>${editEsc(c.text)}</div>
+            ${c.text?`<div>${editEsc(c.text)}</div>`:''}
+            ${c.photo&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(c.photo)?`<img src="${c.photo}" alt="photo" style="display:block;max-width:100%;max-height:220px;border-radius:8px;margin-top:6px;cursor:zoom-in" onclick="cmtPhotoView(this.src)">`:''}
           </div>
         </div>`;
       }).join('');
@@ -9026,19 +9164,53 @@ function openCommentModal(orderId){
 }
 
 function closeCommentModal(){
-  const oid=currentCommentOrderId;
+  const oid=currentCommentOrderId; cmtPhotoClear();
   document.getElementById('commentModal').style.display='none';
   if(commentListener){commentListener();commentListener=null;}
   currentCommentOrderId=null;
   if(oid){ cmtMarkRead(oid); cmtRefresh(); }
 }
 
+// photo : réduite (1000 px max) et compressée en JPEG (~100 Ko) puis stockée DANS le commentaire : aucune lecture de plus (1 commentaire = 1 lecture)
+let cmtPhoto=null;
+function cmtPhotoClear(){ cmtPhoto=null; const b=document.getElementById('cmtPhotoPrev'); if(b){b.style.display='none';b.innerHTML='';} }
+function cmtPhotoPick(ev){
+  const f=ev.target.files&&ev.target.files[0]; ev.target.value=''; if(!f) return;
+  if(!/^image\//.test(f.type)){showToast('⚠️ Ce fichier n\'est pas une image');return;}
+  const img=new Image(), url=URL.createObjectURL(f);
+  img.onload=function(){
+    let max=1000, q=0.7, out='';
+    for(let k=0;k<5;k++){
+      const sc=Math.min(1,max/Math.max(img.width,img.height)), cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(img.width*sc)); cv.height=Math.max(1,Math.round(img.height*sc));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      out=cv.toDataURL('image/jpeg',q);
+      if(out.length<300000) break;
+      max=Math.round(max*0.8); q=Math.max(0.45,q-0.08);
+    }
+    URL.revokeObjectURL(url);
+    if(out.length>=600000){showToast('⚠️ Photo trop lourde, essaie une autre');return;}
+    cmtPhoto=out;
+    const b=document.getElementById('cmtPhotoPrev');
+    b.innerHTML='<img src="'+out+'" style="height:56px;border-radius:6px"><span style="font-size:0.75rem;color:var(--muted)">Photo prête ('+Math.round(out.length/1024)+' Ko)</span><button onclick="cmtPhotoClear()" style="background:var(--red);color:#fff;border:none;border-radius:6px;padding:3px 8px;cursor:pointer">✕</button>';
+    b.style.display='flex';
+  };
+  img.onerror=function(){URL.revokeObjectURL(url);showToast('⚠️ Photo illisible');};
+  img.src=url;
+}
+function cmtPhotoView(src){
+  const d=document.createElement('div'); d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2000;display:flex;align-items:center;justify-content:center;padding:10px;cursor:zoom-out';
+  const i=document.createElement('img'); i.src=src; i.style.cssText='max-width:100%;max-height:100%;border-radius:8px';
+  d.appendChild(i); d.onclick=function(){d.remove();}; document.body.appendChild(d);
+}
 function sendComment(){
-  const text=document.getElementById('commentInput').value.trim(), oid=currentCommentOrderId;
-  if(!text||!oid) return;
+  const text=document.getElementById('commentInput').value.trim(), oid=currentCommentOrderId, photo=cmtPhoto;
+  if((!text&&!photo)||!oid) return;
   const comment={text,user:currentUser,date:new Date().toLocaleString('fr-FR'),createdAt:new Date().toISOString()};
+  if(photo) comment.photo=photo;
   db.collection('orders').doc(oid).collection('comments').add(comment)
-    .then(()=>{ document.getElementById('commentInput').value=''; return db.collection('orders').doc(oid).update({commentCount:firebase.firestore.FieldValue.increment(1),lastComment:{user:currentUser,text:text.slice(0,140),at:comment.createdAt}}); })
+    .then(()=>{ document.getElementById('commentInput').value=''; return db.collection('orders').doc(oid).update({commentCount:firebase.firestore.FieldValue.increment(1),lastComment:{user:currentUser,text:(photo?'📷 '+(text||'Photo'):text).slice(0,140),at:comment.createdAt}}); })
+    .then(()=>{ cmtPhotoClear(); })
     .catch(()=>showToast('Erreur envoi commentaire'));
 }
 
