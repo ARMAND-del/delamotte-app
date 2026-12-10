@@ -1,4 +1,4 @@
-const CACHE_NAME = 'delamotte-v41';
+const CACHE_NAME = 'delamotte-v42';
 self.addEventListener('install', e => {
   self.skipWaiting();
 });

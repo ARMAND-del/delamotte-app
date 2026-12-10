@@ -5195,7 +5195,6 @@ function startSession(u){
   listenOrders();
   if(currentRole==='admin') ensureStockDoc().then(listenStock);   // les stocks ne sont lus que par l'admin
   if(perms.reappro) listenReapproCommande();
-  if(perms.reappro) listenReapproStock();
   loadRefsFournFromFirebase();
   loadEmplacementsFromFirebase();
   favLoad();
@@ -5608,7 +5607,7 @@ document.getElementById('loginUser').addEventListener('keydown',e=>{if(e.key==='
 
 function doLogout(){
   resetRetourMode();
-  stopOrderListeners(); if(stockListener){stockListener();stockListener=null;}
+  stopOrderListeners(); if(stockListener){stockListener();stockListener=null;} reapproStop();
   currentUser=null;currentRole=null;cart=[];
   localStorage.removeItem('delamotte_session');
   document.getElementById('loginScreen').style.display='flex';
@@ -10422,13 +10421,34 @@ if('serviceWorker' in navigator){
 
 let reapproStockCache={};
 
+// Le stock du réappro n'est plus écouté à chaque ouverture de l'appli (il coûtait des milliers de lectures) :
+// l'écoute démarre seulement quand on en a besoin (onglet Réappro, traitement / annulation d'une commande, bon de retour, réception), puis reste active jusqu'à la déconnexion.
+let reapproUnsub=null, reapproReady=false, reapproWait=[];
+function reapproAllowed(){ try{ return currentRole==='admin'||!!getPermissions(getAllUsers()[currentUser]||{role:currentRole}).reappro; }catch(e){ return currentRole==='admin'; } }
 function listenReapproStock(){
-  db.collection('reappro_stock').onSnapshot(snap=>{ readCount('reappro_stock',snap.docChanges?snap.docChanges().length:snap.docs.length);
+  if(reapproUnsub) return;
+  reapproUnsub=db.collection('reappro_stock').onSnapshot(snap=>{ readCount('reappro_stock',snap.docChanges?snap.docChanges().length:snap.docs.length);
     reapproStockCache={};
     snap.docs.forEach(d=>{reapproStockCache[d.id]=d.data();});
+    const first=!reapproReady; reapproReady=true;
+    if(first){ const w=reapproWait; reapproWait=[]; w.forEach(function(f){ try{f();}catch(e){} }); }
     if(document.getElementById('tabReappro')&&document.getElementById('tabReappro').style.display!=='none') renderReappro();
-  });
+  },function(){ reapproUnsub=null; });
 }
+function reapproStop(){ if(reapproUnsub){ try{reapproUnsub();}catch(e){} } reapproUnsub=null; reapproReady=false; reapproWait=[]; reapproStockCache={}; }
+function reapproEnsure(cb){
+  if(reapproReady||!reapproAllowed()){ if(cb) cb(); return; }
+  if(cb){ reapproWait.push(cb); showToast('⏳ Chargement du réappro…'); }
+  listenReapproStock();
+}
+// les actions qui lisent ou modifient le réappro attendent que son stock soit chargé (jamais d'écriture sur un stock vide)
+['markDone','reopenOrder','deleteOrder','retourReceiveOpen','retourUndo','confirmMarkDone','retourReceiveConfirm','confirmReception','reapproDeleteArticle','reapproClearAll','openReceptionModal'].forEach(function(n){
+  const f=window[n]; if(typeof f!=='function') return;
+  window[n]=function(){ const a=arguments, self=this; if(reapproReady||!reapproAllowed()) return f.apply(self,a); reapproEnsure(function(){ f.apply(self,a); }); };
+});
+(function(){ const f=window.renderReappro; if(typeof f!=='function') return;
+  window.renderReappro=function(){ if(reapproReady||!reapproAllowed()) return f.apply(this,arguments); reapproEnsure(null); };   // l'écoute rafraîchit l'onglet dès que le stock arrive
+})();
 
 function importStockGC(event){
   var file=event.target.files[0];
