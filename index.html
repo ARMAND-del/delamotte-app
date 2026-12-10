@@ -447,6 +447,11 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
         <button onclick="openRetourModal()" style="padding:9px 14px;background:#e67e22;color:#fff;border:none;border-radius:8px;font-size:0.85rem;font-weight:700;cursor:pointer;">↩️ Nouveau bon de retour</button>
         <button onclick="openRetoursList()" style="padding:9px 14px;background:var(--white);color:var(--text);border:2px solid var(--border);border-radius:8px;font-size:0.85rem;font-weight:700;cursor:pointer;">📋 Bons de retour <span id="retoursBadge"></span></button>
       </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="search" id="orderNumInput" inputmode="search" autocomplete="off" placeholder="🔎 N° (ex : 412), chantier, chef ou article" oninput="orderTextLive()" onkeydown="if(event.key==='Enter')orderNumSearch()" style="flex:1;min-width:0;padding:9px 12px;border:2px solid var(--border);border-radius:8px;font-size:0.85rem;background:var(--white);color:var(--text);">
+        <button onclick="orderNumSearch()" style="padding:9px 14px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-size:0.85rem;font-weight:700;cursor:pointer;">Chercher</button>
+      </div>
+      <div id="orderNumInfo" style="display:none"></div>
       <div id="outboxBox" style="display:none"></div>
       <div id="lateBar" style="display:none"></div>
       <div id="homeReste" style="display:none"></div>
@@ -918,6 +923,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
       <textarea id="cartComment" rows="2" placeholder="Commentaire (optionnel)"></textarea>
     </div>
     <div class="imp-bar"><label class="imp-btn imp-main">📥 Importer un panier Excel<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="importCartExcel(event,'cart')"></label><button type="button" class="imp-btn imp-sec" onclick="downloadCartTemplate()">📄 Modèle Excel</button></div><div id="cartImportResult" class="imp-result"></div>
+    <div style="text-align:right;margin:6px 0 2px;"><button type="button" class="btn-print" style="padding:6px 12px;font-size:0.8rem;background:var(--blue)" onclick="tplOpen()">📋 Mes modèles</button></div>
     <div id="cartToolbar" style="display:none;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 2px;"><span id="cartLinesCount" style="font-size:0.78rem;color:var(--muted);font-weight:600;"></span><button type="button" class="cart-clear-btn" onclick="emptyCart()">🗑️ Vider le panier</button></div>
     <div class="cart-items" id="cartItems"></div>
     <button class="btn-send-order" onclick="sendOrder()">&#9989; Envoyer la commande</button>
@@ -6325,8 +6331,13 @@ function costExport(){
 }
 // ===== RECOMMANDER : remet dans le panier les références d'une commande déjà passée =====
 function reorderOrder(id){
-  if(retourMode){ showToast('Quittez d\'abord le mode bon de retour'); return; }
   const o=getOrders().find(function(x){return x.id===id;}); if(!o) return;
+  reorderFrom(o,id);
+}
+// remplit le panier avec les lignes d'une commande ou d'un modèle ; tout reste modifiable dans le panier (quantités, lignes, chantier)
+function reorderFrom(o,id){
+  if(retourMode){ showToast('Quittez d\'abord le mode bon de retour'); return; }
+  const wasEmpty=!cart.length;
   const dlmOk=canSeeDlm(), known={};
   [...CATALOGUE,...customRefsCache].forEach(function(p){ if(p.cat!==DLM_CAT||dlmOk) known[p.code]=p; });   // articles encore au catalogue ET autorisés pour cet utilisateur
   let added=0; const skipped=[];
@@ -6344,9 +6355,10 @@ function reorderOrder(id){
     }
     added++;
   });
+  if(added&&wasEmpty&&o.chantier&&!(document.getElementById('cartChantier')||{}).value&&pickerList().some(function(c){return c.name===o.chantier;})) pickerSetValue('cart',o.chantier);   // même chantier proposé : à changer dans le panier si besoin
   updateCartCount(); saveCart();
   if(!added){ showToast('⚠️ Aucune référence de '+id+' n\'est disponible'+(skipped.length?' ('+skipped.slice(0,3).join(', ')+')':'')); return; }
-  showToast('🔁 '+added+' référence(s) de '+id+' remise(s) dans le panier'+(skipped.length?' — '+skipped.length+' indisponible(s) : '+skipped.slice(0,3).join(', ')+(skipped.length>3?'…':''):''));
+  showToast('🔁 '+added+' référence(s) de '+id+' remise(s) dans le panier — modifie les quantités ou le chantier si besoin'+(skipped.length?' — '+skipped.length+' indisponible(s) : '+skipped.slice(0,3).join(', ')+(skipped.length>3?'…':''):''));
   openCart();
 }
 // ===== NAVIGATION RANGÉE : 5 entrées (Catalogue, Commandes, Suivi, Stock, Réglages), chacune avec son petit menu =====
@@ -6930,13 +6942,37 @@ function cartPayload(){
     comment:document.getElementById('cartComment')?.value||''
   }));
 }
+function tplKey(){ return 'delamotte_tpl_'+currentUser; }
+function tplGet(){ try{ const o=JSON.parse(localStorage.getItem(tplKey())||'null'); return o&&Array.isArray(o.list)?o:{ts:0,list:[]}; }catch(e){ return {ts:0,list:[]}; } }
+function tplSet(o){ o.ts=Date.now(); try{ localStorage.setItem(tplKey(),JSON.stringify(o)); }catch(e){} cartPushSchedule(); }
+function tplOpen(){
+  if(retourMode){ showToast('Quittez d\'abord le mode bon de retour'); return; }
+  const t=tplGet();
+  let h='';
+  if(cart.length) h+='<div style="background:var(--gray);border-radius:10px;padding:10px;margin-bottom:12px"><div style="font-size:0.82rem;font-weight:700;margin-bottom:6px">💾 Enregistrer le panier actuel ('+cart.length+' ligne'+(cart.length>1?'s':'')+')</div><div style="display:flex;gap:8px"><input id="tplName" type="text" maxlength="40" placeholder="Nom du modèle (ex : Salle de bain standard)" style="flex:1;min-width:0;padding:9px 10px;border:2px solid var(--border);border-radius:8px;font-size:0.85rem"><button class="btn-print" style="background:#27ae60" onclick="tplSave()">Enregistrer</button></div></div>';
+  else h+='<p style="font-size:0.8rem;color:var(--muted);margin:0 0 12px">Remplis ton panier, puis reviens ici pour l\'enregistrer comme modèle.</p>';
+  if(!t.list.length) h+='<p style="color:var(--muted);text-align:center;padding:14px 0">Aucun modèle enregistré.</p>';
+  else h+=t.list.map(function(m,i){ return '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:0.9rem;overflow-wrap:anywhere">'+editEsc(m.name)+'</div><div style="font-size:0.74rem;color:var(--muted)">'+m.items.length+' ligne'+(m.items.length>1?'s':'')+' — '+editEsc(m.items.slice(0,3).map(function(x){return x.nom||x.code;}).join(', '))+(m.items.length>3?'…':'')+'</div></div><button class="btn-print" style="background:var(--blue)" onclick="tplUse('+i+')">Utiliser</button><button class="btn-print" style="background:var(--red)" onclick="tplDel('+i+')" title="Supprimer ce modèle">🗑️</button></div>'; }).join('');
+  infoModalOpen('📋 Mes modèles de commande',h);
+}
+function tplSave(){
+  const nm=(document.getElementById('tplName').value||'').trim().slice(0,40);
+  if(!nm){ showToast('⚠️ Donne un nom au modèle'); return; }
+  if(!cart.length){ showToast('Le panier est vide'); return; }
+  const t=tplGet(), m={name:nm,items:cart.map(function(i){ const x={code:i.code,nom:i.nom,qty:i.qty}; if(i.barres) x.barres=i.barres; return x; })};
+  const k=t.list.findIndex(function(x){return x.name.toLowerCase()===nm.toLowerCase();});
+  if(k>=0) t.list[k]=m; else { if(t.list.length>=20){ showToast('⚠️ 20 modèles maximum : supprime-en un'); return; } t.list.push(m); }
+  tplSet(t); showToast('💾 Modèle « '+nm+' » enregistré'); tplOpen();
+}
+function tplDel(i){ const t=tplGet(), m=t.list[i]; if(!m||!confirm('Supprimer le modèle « '+m.name+' » ?')) return; t.list.splice(i,1); tplSet(t); tplOpen(); }
+function tplUse(i){ const m=tplGet().list[i]; if(!m) return; closeInfoModal(); reorderFrom({items:m.items},'« '+m.name+' »'); }
 function cartPushSchedule(){
   if(!currentUser||typeof db==='undefined') return;
   if(cartPushT) clearTimeout(cartPushT);
   const u=currentUser;
   cartPushT=setTimeout(function(){
     cartPushT=null; if(u!==currentUser||quotaPaused()) return;
-    const d=cartPayload(); d.ts=cartTsGet();
+    const d=cartPayload(); d.ts=cartTsGet(); d.tpl=tplGet();
     db.collection('carts').doc(u).set(d).catch(function(){});
   },4000);
 }
@@ -6953,6 +6989,7 @@ function cartPull(force){
     readCount('panier',1); cartPulling=false;
     if(u!==currentUser||!doc.exists) return;
     const d=doc.data()||{};
+    if(d.tpl&&Array.isArray(d.tpl.list)&&d.tpl.ts>tplGet().ts){ try{ localStorage.setItem(tplKey(),JSON.stringify(d.tpl)); }catch(e){} }   // modèles venus d'un autre appareil
     if(!(d.ts>cartTsGet())) return;   // le panier de cet appareil est déjà le plus récent
     cart=d.cart||[];
     try{ localStorage.setItem('delamotte_cart_'+u,JSON.stringify({cart:cart,chantier:d.chantier||'',livraison:d.livraison||'entreprise',comment:d.comment||''})); }catch(e){}
@@ -7325,16 +7362,16 @@ function ownDataOnly(){ return currentRole==='chef'||currentRole==='particulier'
 // ===== LECTURES ÉCONOMES (forfait gratuit Firebase : 50 000 lectures par jour) =====
 // On ne charge que les commandes des 35 derniers jours + toutes les commandes en attente ; l'historique complet se charge à la demande.
 const ORDERS_WINDOW_DAYS=35;
-let ordersRes=[], ordersRec=[], ordersPen=[], ordersOlder=[], ordersUnsubs=[], ordersOlderUnsub=null, ordersAllLoaded=false;
+let ordersFound=[], orderNumQuery='', ordersRes=[], ordersRec=[], ordersPen=[], ordersOlder=[], ordersUnsubs=[], ordersOlderUnsub=null, ordersAllLoaded=false;
 let ordersReady={rec:false,pen:false};
 
 function stopOrderListeners(){
   ordersUnsubs.forEach(function(u){try{u();}catch(e){}}); ordersUnsubs=[];
   if(ordersOlderUnsub){try{ordersOlderUnsub();}catch(e){} ordersOlderUnsub=null;}
-  ordersRes=[]; ordersRec=[]; ordersPen=[]; ordersOlder=[]; sliceRestoredFlag=false; sliceTop=null; ordersAllLoaded=false; ordersReady={rec:false,pen:false}; cmtSeen=null; doneSeenIds=null; newOrdSeen=null; ordersLoadedFrom=null; if(totauxUnsub){ try{totauxUnsub();}catch(e){} totauxUnsub=null; } totauxDoc=null;
+  ordersFound=[]; orderNumQuery=''; orderTextQuery=''; ordersRes=[]; ordersRec=[]; ordersPen=[]; ordersOlder=[]; sliceRestoredFlag=false; sliceTop=null; ordersAllLoaded=false; ordersReady={rec:false,pen:false}; cmtSeen=null; doneSeenIds=null; newOrdSeen=null; ordersLoadedFrom=null; if(totauxUnsub){ try{totauxUnsub();}catch(e){} totauxUnsub=null; } totauxDoc=null;
 }
 function ordersMerge(){
-  const m={}; ordersOlder.concat(ordersRes,ordersPen,ordersRec).forEach(function(o){m[o.id]=o;});
+  const m={}; ordersOlder.concat(ordersFound,ordersRes,ordersPen,ordersRec).forEach(function(o){m[o.id]=o;});
   const orders=Object.values(m).filter(function(o){return !o.deleted;}).sort(function(a,b){return String(b.createdAt||'').localeCompare(String(a.createdAt||''));});
   localStorage.setItem('delamotte_orders',JSON.stringify(orders));
   // nouveau message sur une de mes commandes : alerte (jamais au chargement initial, ni pour mes propres messages)
@@ -7436,6 +7473,12 @@ function renderOrders(){
     const d=o.date.split(' ')[0].split('/').reverse().join('-');
     return d<=dateTo;
   });
+  if(orderNumQuery) filtered=getVisibleOrders(all).filter(function(o){return o.id===orderNumQuery;});   // recherche par numéro : on n'affiche que cette commande
+  else if(orderTextQuery){
+    const words=orderNorm(orderTextQuery).split(/\s+/).filter(Boolean);
+    filtered=filtered.filter(function(o){ const h=orderHay(o); return words.every(function(w){return h.indexOf(w)!==-1;}); });
+    orderNumInfo('<div style="background:#e8f4fd;color:#1a5276;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:0.82rem;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🔎 '+filtered.length+' commande'+(filtered.length>1?'s':'')+' pour « '+editEsc(orderTextQuery)+' » <span style="color:var(--muted)">(commandes chargées sur l\'appareil)</span></span><button onclick="orderNumClear()" style="background:var(--white);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer">✕ Effacer</button></div>');
+  }
   filtered=sortOrdersDesc(filtered);
   const el=document.getElementById('ordersList');
   if(!filtered.length){el.innerHTML='<p style="color:var(--muted);text-align:center;padding:30px">Aucune commande</p>';return;}
@@ -7465,6 +7508,53 @@ function renderOrders(){
     </div>`).join('');
 }
 function setFilter(f){orderFilter=f;renderOrders();}
+// ===== retrouver une commande par son numéro : dans la mémoire de l'appareil (0 lecture) sinon 1 seule lecture de ce document =====
+function orderNumNormalize(t){
+  t=String(t||'').trim().toUpperCase().replace(/\s+/g,'');
+  let m=t.match(/^(?:CMD-?)?(\d+)$/); if(m) return 'CMD-'+m[1].padStart(4,'0');
+  m=t.match(/^CMD-?(T[A-Z0-9]+)$/); return m?'CMD-'+m[1]:'';
+}
+let orderTextQuery='', orderTextT=null;
+function orderNorm(x){ return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
+function orderHay(o){ return orderNorm([o.id,o.chantier,o.chef,o.user,o.comment].concat((o.items||[]).map(function(i){return (i.code||'')+' '+(i.nom||'');})).join(' ')); }
+function orderTextLive(){
+  const raw=document.getElementById('orderNumInput').value;
+  if(orderTextT) clearTimeout(orderTextT);
+  orderTextT=setTimeout(function(){
+    if(!String(raw).trim()){ if(orderTextQuery){ orderTextQuery=''; orderNumInfo(''); renderOrders(); } return; }
+    if(orderNumNormalize(raw)||/^\d+$/.test(String(raw).trim())) return;   // un numéro : on attend Entrée / « Chercher »
+    if(String(raw).trim().length<2) return;
+    orderTextQuery=String(raw).trim(); renderOrders();
+  },250);
+}
+function orderNumInfo(html){ const el=document.getElementById('orderNumInfo'); if(!el) return; el.style.display=html?'block':'none'; el.innerHTML=html||''; }
+function orderNumClear(){
+  orderNumQuery=''; orderTextQuery=''; ordersFound=[]; const i=document.getElementById('orderNumInput'); if(i) i.value='';
+  orderNumInfo(''); ordersMerge(); renderOrders();
+}
+function orderNumShow(o){
+  orderNumQuery=o.id;
+  const bar='<div style="background:#e8f4fd;color:#1a5276;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:0.82rem;display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🔎 Commande <b>'+editEsc(o.id)+'</b></span><button onclick="orderNumClear()" style="background:var(--white);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer">✕ Voir toutes les commandes</button></div>';
+  orderNumInfo(bar); renderOrders();
+}
+function orderNumSearch(){
+  const raw=document.getElementById('orderNumInput').value, id=orderNumNormalize(raw);
+  if(!id){ if(String(raw).trim()){ orderNumQuery=''; orderTextQuery=String(raw).trim(); renderOrders(); } else orderNumClear(); return; }
+  orderTextQuery='';
+  const local=getVisibleOrders(getOrders()).find(function(o){return o.id===id;});
+  if(local){ orderNumShow(local); return; }
+  if(typeof db==='undefined'||!navigator.onLine){ showToast('📶 Pas de réseau : impossible de chercher une commande ancienne'); return; }
+  if(quotaPaused()){ showToast('⏸️ Quota de lectures atteint : recherche impossible pour le moment'); return; }
+  showToast('Recherche de '+id+'...');
+  db.collection('orders').doc(id).get().then(function(doc){
+    readCount('commandes',1);
+    if(!doc.exists){ orderNumInfo('<div style="background:#fdecea;color:#c0392b;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.84rem">❌ Aucune commande <b>'+editEsc(id)+'</b> dans la base (supprimée ou jamais enregistrée).</div>'); return; }
+    const o=doc.data();
+    if(o.deleted){ orderNumInfo(currentRole==='admin'?'<div style="background:#fff3cd;color:#856404;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.84rem">🗑️ La commande <b>'+editEsc(id)+'</b> est dans la <b>corbeille</b> ('+editEsc(o.chantier||'')+', '+editEsc(o.date||'')+').</div>':'<div style="background:#fdecea;color:#c0392b;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.84rem">❌ Aucune commande '+editEsc(id)+' trouvée pour toi.</div>'); return; }
+    if(!getVisibleOrders([o]).length){ orderNumInfo('<div style="background:#fdecea;color:#c0392b;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:0.84rem">❌ Aucune commande '+editEsc(id)+' trouvée pour toi.</div>'); return; }
+    ordersFound=[o]; ordersMerge(); orderNumShow(o);
+  }).catch(function(e){ showToast(e&&e.code==='resource-exhausted'?'⏸️ Quota de lectures atteint':'❌ Recherche impossible ('+((e&&e.code)||'erreur')+')'); });
+}
 let pendingMarkDoneId=null;
 function reopenOrder(id){
   histCacheClear();
