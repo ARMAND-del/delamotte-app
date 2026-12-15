@@ -7524,7 +7524,7 @@ function prepBadgeHtml(o){
   if(currentRole!=='admin'||!o||o.status!=='pending'||!o.prep||!o.prep.by) return '';
   const p=o.prep, when=p.at?fmtDT(p.ok&&p.okAt?p.okAt:p.at):'';
   return p.ok
-    ?'<div class="order-info" style="background:#e8f6ec;color:#1e7e45;border-radius:8px;padding:6px 10px;font-weight:700">🛠️ Préparée par '+editEsc(p.by)+(when?' · '+when:'')+'</div>'
+    ?'<div class="order-info" style="background:#e8f6ec;color:#1e7e45;border-radius:8px;padding:6px 10px;font-weight:700">🛠️ Préparée par '+editEsc(p.by)+(when?' · '+when:'')+'</div>'+((p.manque&&p.manque.length)?'<div class="order-info" style="background:#fdecea;color:#c0392b;border-radius:8px;padding:6px 10px;margin-top:4px;font-weight:700">⚠️ Manque : '+p.manque.map(function(m){return m.qty+' × '+editEsc(m.nom);}).join(' ; ')+'</div>':'')
     :'<div class="order-info" style="background:#fff3e0;color:#b9570b;border-radius:8px;padding:6px 10px;font-weight:700">🔧 En préparation par '+editEsc(p.by)+(when?' · depuis '+when:'')+'</div>';
 }
 function prepButtonsHtml(o){
@@ -7547,8 +7547,25 @@ function prepDone(id){
   const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
   const pr=o.prep||{};
   if(pr.by&&pr.by!==currentUser&&!confirm('Prise par '+pr.by+'.\nLa marquer préparée quand même ?')) return;
+  const rows=(o.items||[]).map(function(it,i){
+    const q=editItemQtyView(it);
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:0.85rem"><b>'+editEsc(it.nom)+'</b><br><span style="color:var(--muted)">'+editEsc(it.code)+' · commandé : '+q+'</span></div><input type="number" id="pm_'+i+'" min="0" max="'+q+'" value="0" inputmode="numeric" style="width:70px;padding:8px;border:2px solid var(--line);border-radius:8px;font-size:1rem;text-align:center"></div>';
+  }).join('');
+  infoModalOpen('🛠️ '+id+' préparée : que manque-t-il ?',
+    '<p style="margin:0 0 6px;font-size:0.85rem;color:var(--muted)">Laissez 0 si tout est là. Sinon, indiquez la quantité qui MANQUE sur chaque ligne.</p>'+rows+
+    '<button class="btn-done" style="width:100%;margin-top:14px;padding:12px" onclick="prepDoneSave(\''+id+'\')">🛠️ Valider : préparée</button>');
+}
+function prepDoneSave(id){
+  const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
+  const pr=o.prep||{}, manque=[];
+  (o.items||[]).forEach(function(it,i){
+    const el=document.getElementById('pm_'+i); let n=el?parseInt(el.value):0; if(isNaN(n)||n<0) n=0;
+    n=Math.min(n,editItemQtyView(it));
+    if(n>0) manque.push({code:it.code,nom:it.nom,qty:n});
+  });
+  closeInfoModal();
   const now=new Date().toISOString();
-  prepWrite(id,{by:pr.by||currentUser,at:pr.at||now,ok:true,okBy:currentUser,okAt:now},'🛠️ '+id+' préparée');
+  prepWrite(id,{by:pr.by||currentUser,at:pr.at||now,ok:true,okBy:currentUser,okAt:now,manque:manque},manque.length?'🛠️ '+id+' préparée, avec manque ⚠️':'🛠️ '+id+' préparée');
 }
 function setFilter(f){orderFilter=f;renderOrders();}
 // ===== retrouver une commande par son numéro : dans la mémoire de l'appareil (0 lecture) sinon 1 seule lecture de ce document =====
