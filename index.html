@@ -8144,6 +8144,7 @@ function resteHtml(o){
       +(can&&r.length>1?'<div style="text-align:right;margin-top:4px"><button class="btn-print" style="'+btn+'" onclick="resteRecu(\''+o.id+'\',-1)">✅ Tout reçu</button></div>':'')
       +'</div>';
   }
+  if(o.status==='done'&&Array.isArray(o.reste)&&!r.length) html+='<div style="background:#e8f6ec;color:#1e7e45;border-radius:8px;padding:5px 10px;margin:6px 0;font-size:0.78rem;font-weight:700">✅ Commande complète</div>';
   if(log.length) html+='<div style="font-size:0.72rem;color:var(--muted);margin:4px 0">✅ Reçu sur chantier : '+log.slice(-4).map(function(l){return editEsc(l.nom)+' × '+l.qty+' ('+editEsc(l.par||'')+', '+String(l.d||'').slice(8,10)+'/'+String(l.d||'').slice(5,7)+')';}).join(' · ')+(log.length>4?' …':'')+'</div>';
   return html;
 }
