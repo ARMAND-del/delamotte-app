@@ -6643,7 +6643,7 @@ function lecturesPush(force){
 setInterval(function(){ lecturesPush(false); },600000);
 document.addEventListener('visibilitychange',function(){ if(document.hidden) lecturesPush(true); });
 function openLectures(){
-  if(currentRole!=='admin') return;
+  if(currentRole!=='admin'||currentUser!=='Magasin') return;
   infoModalOpen('📊 Lectures Firebase par utilisateur','<p style="color:var(--muted);text-align:center;padding:24px">Chargement…</p>');
   lecturesPush(true);
   db.collection('meta').doc('lectures').get().then(function(s){
@@ -7459,12 +7459,14 @@ function renderOrders(){
   document.getElementById('statsBar').innerHTML=`
     <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${pending}</div><div class="stat-label">En attente</div></div>`+totauxCard();
   const lateN=resteLateList().length; if(orderFilter==='late'&&!lateN) orderFilter='all';
+  const cmtN=vis.filter(cmtUnread).length; if(orderFilter==='cmt'&&!cmtN) orderFilter='all';
   const prepN=currentRole==='admin'?vis.filter(prepIsReady).length:0; if(orderFilter==='prep'&&!prepN) orderFilter='all';
-  document.getElementById('filterBar').innerHTML=['all','pending','done'].concat(lateN?['late']:[]).concat(prepN?['prep']:[]).map(f=>`
+  document.getElementById('filterBar').innerHTML=['all','pending','done'].concat(cmtN?['cmt']:[]).concat(lateN?['late']:[]).concat(prepN?['prep']:[]).map(f=>`
     <button class="filter-btn${orderFilter===f?' active':''}" onclick="setFilter('${f}')">
-      ${f==='all'?'Toutes':f==='pending'?'En attente':f==='late'?'⚠️ À relancer ('+lateN+')':f==='prep'?'🛠️ Préparées, à traiter ('+prepN+')':'Traitées'}</button>`).join('');
+      ${f==='all'?'Toutes':f==='pending'?'En attente':f==='cmt'?'💬 Nouveaux commentaires ('+cmtN+')':f==='late'?'⚠️ À relancer ('+lateN+')':f==='prep'?'🛠️ Préparées, à traiter ('+prepN+')':'Traitées'}</button>`).join('');
   let filtered=getVisibleOrders(all);
   if(orderFilter==='pending')filtered=filtered.filter(o=>o.status==='pending');
+  if(orderFilter==='cmt')filtered=filtered.filter(cmtUnread);
   if(orderFilter==='late')filtered=filtered.filter(resteLate);
   if(orderFilter==='prep')filtered=filtered.filter(prepIsReady);
   if(orderFilter==='done')filtered=filtered.filter(o=>o.status==='done');
@@ -8424,7 +8426,7 @@ function renderDashboard(){
   const al=function(svc,n){return '<div class="stat-card" onclick="openStockAlerts(\''+svc+'\')" style="cursor:pointer"><div class="stat-num" style="color:'+(n?'var(--red)':'var(--green)')+'">'+n+'</div><div class="stat-label">📦 Stock bas</div></div>';};
   document.getElementById('dashboardGrid').innerHTML=`
     <div class="stat-card"><div class="stat-num" style="color:var(--blue)">${todayOrders.length}</div><div class="stat-label">Aujourd'hui</div></div>
-    <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${pending}</div><div class="stat-label">En attente</div></div>`+totauxCard()+'<div class="stat-card" onclick="showTab(\'orders\');setFilter(\'late\')" style="cursor:pointer"><div class="stat-num" style="color:'+(lateAll?'var(--red)':'var(--green)')+'">'+lateAll+'</div><div class="stat-label">⏳ Reste &gt; '+RESTE_ALERT_DAYS+' j</div></div>'+'<div class="stat-card" onclick="openLectures()" style="cursor:pointer" title="'+readDetail().replace(/"/g,'')+'"><div class="stat-num" style="color:'+(readTotal()>20000?'var(--red)':readTotal()>8000?'var(--orange)':'var(--green)')+'">'+readTotal().toLocaleString('fr-FR')+'</div><div class="stat-label">📊 Lectures Firebase aujourd\'hui<br><span style="font-size:0.66rem">(cet appareil — limite 50 000 pour tous)<br>👥 voir par utilisateur</span></div></div>'+'<div style="flex-basis:100%;grid-column:1/-1;text-align:right"><button class="btn-print" style="background:#27ae60;padding:5px 12px;font-size:0.75rem" onclick="pushTest()">📲 Tester la notification téléphone</button></div>';
+    <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${pending}</div><div class="stat-label">En attente</div></div>`+totauxCard()+'<div class="stat-card" onclick="showTab(\'orders\');setFilter(\'late\')" style="cursor:pointer"><div class="stat-num" style="color:'+(lateAll?'var(--red)':'var(--green)')+'">'+lateAll+'</div><div class="stat-label">⏳ Reste &gt; '+RESTE_ALERT_DAYS+' j</div></div>'+(currentUser!=='Magasin'?'':'<div class="stat-card" onclick="openLectures()" style="cursor:pointer" title="'+readDetail().replace(/"/g,'')+'"><div class="stat-num" style="color:'+(readTotal()>20000?'var(--red)':readTotal()>8000?'var(--orange)':'var(--green)')+'">'+readTotal().toLocaleString('fr-FR')+'</div><div class="stat-label">📊 Lectures Firebase aujourd\'hui<br><span style="font-size:0.66rem">(cet appareil — limite 50 000 pour tous)<br>👥 voir par utilisateur</span></div></div>')+'<div style="flex-basis:100%;grid-column:1/-1;text-align:right"><button class="btn-print" style="background:#27ae60;padding:5px 12px;font-size:0.75rem" onclick="pushTest()">📲 Tester la notification téléphone</button></div>';
 }
 
 function clearDateFilter(){
