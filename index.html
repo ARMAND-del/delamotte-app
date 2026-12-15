@@ -732,7 +732,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
 <div id="deliveryModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:300;align-items:center;justify-content:center;padding:16px;">
   <div style="background:var(--white);border-radius:16px;padding:24px;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <h3 style="color:var(--blue);font-size:1rem;">✅ Traiter la commande <span id="deliveryOrderId"></span></h3>
+      <h3 style="color:var(--blue);font-size:1rem;"><span id="deliveryTitleTxt">✅ Traiter la commande</span> <span id="deliveryOrderId"></span></h3>
       <button onclick="closeDeliveryModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--muted);">✕</button>
     </div>
 
@@ -755,12 +755,12 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
     </div>
 
     <div id="deliveryMissingMsg" style="display:none;background:#fff3cd;border-radius:8px;padding:10px;font-size:0.82rem;color:#856404;margin-bottom:12px;">
-      ⚠️ Ce qui n'est pas donné (articles non cochés, ou quantité donnée plus petite) sera inclus dans le <b>bon fournisseur</b> automatiquement et noté « <b>restera à recevoir</b> » sur la commande pour le chef.
+      ⚠️ <span id="deliveryMissingTxt">Ce qui n'est pas donné (articles non cochés, ou quantité donnée plus petite) sera inclus dans le <b>bon fournisseur</b> automatiquement et noté « <b>restera à recevoir</b> » sur la commande pour le chef.</span>
     </div>
 
     <div style="display:flex;gap:10px;">
       <button onclick="closeDeliveryModal()" style="flex:1;padding:12px;background:var(--gray);border:none;border-radius:8px;font-size:0.9rem;cursor:pointer;color:var(--text);">Annuler</button>
-      <button onclick="confirmMarkDone()" style="flex:2;padding:12px;background:var(--green);color:#fff;border:none;border-radius:8px;font-size:0.9rem;font-weight:700;cursor:pointer;">✅ Confirmer</button>
+      <button id="deliveryConfirmBtn" onclick="confirmMarkDone()" style="flex:2;padding:12px;background:var(--green);color:#fff;border:none;border-radius:8px;font-size:0.9rem;font-weight:700;cursor:pointer;">✅ Confirmer</button>
     </div>
   </div>
 </div>
@@ -7547,25 +7547,7 @@ function prepDone(id){
   const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
   const pr=o.prep||{};
   if(pr.by&&pr.by!==currentUser&&!confirm('Prise par '+pr.by+'.\nLa marquer préparée quand même ?')) return;
-  const rows=(o.items||[]).map(function(it,i){
-    const q=editItemQtyView(it);
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-size:0.85rem"><b>'+editEsc(it.nom)+'</b><br><span style="color:var(--muted)">'+editEsc(it.code)+' · commandé : '+q+'</span></div><input type="number" id="pm_'+i+'" min="0" max="'+q+'" value="0" inputmode="numeric" style="width:70px;padding:8px;border:2px solid var(--line);border-radius:8px;font-size:1rem;text-align:center"></div>';
-  }).join('');
-  infoModalOpen('🛠️ '+id+' préparée : que manque-t-il ?',
-    '<p style="margin:0 0 6px;font-size:0.85rem;color:var(--muted)">Laissez 0 si tout est là. Sinon, indiquez la quantité qui MANQUE sur chaque ligne.</p>'+rows+
-    '<button class="btn-done" style="width:100%;margin-top:14px;padding:12px" onclick="prepDoneSave(\''+id+'\')">🛠️ Valider : préparée</button>');
-}
-function prepDoneSave(id){
-  const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
-  const pr=o.prep||{}, manque=[];
-  (o.items||[]).forEach(function(it,i){
-    const el=document.getElementById('pm_'+i); let n=el?parseInt(el.value):0; if(isNaN(n)||n<0) n=0;
-    n=Math.min(n,editItemQtyView(it));
-    if(n>0) manque.push({code:it.code,nom:it.nom,qty:n});
-  });
-  closeInfoModal();
-  const now=new Date().toISOString();
-  prepWrite(id,{by:pr.by||currentUser,at:pr.at||now,ok:true,okBy:currentUser,okAt:now,manque:manque},manque.length?'🛠️ '+id+' préparée, avec manque ⚠️':'🛠️ '+id+' préparée');
+  markDone(id,'prep');
 }
 function setFilter(f){orderFilter=f;renderOrders();}
 // ===== retrouver une commande par son numéro : dans la mémoire de l'appareil (0 lecture) sinon 1 seule lecture de ce document =====
@@ -8173,11 +8155,17 @@ function resteRecu(id,idx){
     .then(function(){ showToast(left.length?'✅ Article reçu':'✅ Tout est reçu'); }).catch(function(){ showToast('❌ Non enregistré'); });
 }
 
-function markDone(id){
+let deliveryMode='done', deliveryMissingHtml=null;
+function markDone(id,mode){
   const order=getOrders().find(o=>o.id===id);
   if(!order) return;
-  if(order.prep&&order.prep.by&&!order.prep.ok&&order.prep.by!==currentUser&&!confirm('En préparation par '+order.prep.by+'.\nLa traiter quand même ?')) return;
+  deliveryMode=(mode==='prep')?'prep':'done';
+  if(deliveryMode==='done'&&order.prep&&order.prep.by&&!order.prep.ok&&order.prep.by!==currentUser&&!confirm('En préparation par '+order.prep.by+'.\nLa traiter quand même ?')) return;
   pendingMarkDoneId=id;
+  const mm=document.getElementById('deliveryMissingTxt'); if(mm&&deliveryMissingHtml===null) deliveryMissingHtml=mm.innerHTML;
+  document.getElementById('deliveryTitleTxt').textContent=deliveryMode==='prep'?'🛠️ Préparer la commande':'✅ Traiter la commande';
+  document.getElementById('deliveryConfirmBtn').textContent=deliveryMode==='prep'?'🛠️ Valider : préparée':'✅ Confirmer';
+  if(mm) mm.innerHTML=deliveryMode==='prep'?'Ce qui n\'est pas donné sera noté « <b>Manque</b> » pour le magasin. Le bon fournisseur et le stock se font au moment de « Traiter ».':deliveryMissingHtml;
   const svcO=orderSvc(order), icoO=svcIcon(svcO);
   document.getElementById('deliveryOrderId').textContent=id+' · '+icoO+' '+SVC_LABEL[svcO];
   const tomorrow=new Date();
@@ -8207,12 +8195,23 @@ function markDone(id){
           <span style="font-weight:600">${item.nom}</span> × ${item.qty}<br>
           ${stockInfo}
         </label>
-        <label id="reaWrap_${i}" style="display:${chk?'flex':'none'};align-items:center;gap:4px;font-size:0.72rem;color:var(--muted);white-space:nowrap;flex-shrink:0;cursor:pointer;"><input type="checkbox" id="rea_${i}" checked style="width:15px;height:15px;cursor:pointer"> Réappro</label>
+        <label id="reaWrap_${i}" style="display:${(chk&&deliveryMode!=='prep')?'flex':'none'};align-items:center;gap:4px;font-size:0.72rem;color:var(--muted);white-space:nowrap;flex-shrink:0;cursor:pointer;"><input type="checkbox" id="rea_${i}" checked style="width:15px;height:15px;cursor:pointer"> Réappro</label>
       </div>
       ${canPart?`<div id="giveWrap_${i}" style="display:${chk?'flex':'none'};align-items:center;gap:6px;margin:5px 0 0 24px;font-size:0.76rem;color:var(--muted);flex-wrap:wrap;">Donné <input type="number" id="give_${i}" min="1" max="${item.qty}" value="${give0}" oninput="updateMissingMsg()" style="width:60px;padding:3px 6px;border:1.5px solid var(--border);border-radius:6px;text-align:center;font-weight:700;background:var(--white);color:var(--text);"> sur ${item.qty} <span id="rest_${i}" style="color:var(--orange);font-weight:700"></span></div>`:''}
     </div>`;
   }).join('');
 
+  if(deliveryMode==='done'&&order.prep&&order.prep.by){   // rappel de ce qui a été préparé
+    const pp=order.prep, mq=(pp.manque||[]);
+    document.getElementById('deliveryItemsList').insertAdjacentHTML('afterbegin',
+      '<div style="background:'+(pp.ok?(mq.length?'#fdecea':'#e8f6ec'):'#fff3e0')+';border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:0.8rem;line-height:1.4">'+
+      (pp.ok?'🛠️ <b>Préparée par '+editEsc(pp.by)+'</b>'+(pp.okAt?' · '+fmtDT(pp.okAt):'')+(mq.length?'<br>⚠️ <b>Reste à commander :</b> '+mq.map(function(m){return m.qty+' × '+editEsc(m.nom);}).join(' ; '):'<br>✅ Tout est donné'):'🔧 En préparation par '+editEsc(pp.by)+' (pas encore terminée)')+
+      '</div>');
+  }
+  if(order.prep&&order.prep.lines){   // reprend ce qui a été noté à la préparation
+    order.prep.lines.forEach(function(L){ const it=order.items[L.i]; if(!it||it.code!==L.code) return; const c=document.getElementById('dlv_'+L.i); if(c) c.checked=!!L.chk; const g=document.getElementById('give_'+L.i); if(g&&L.give) g.value=L.give; const r=document.getElementById('rea_'+L.i); if(r) r.checked=L.rea!==false; });
+    if(order.prep.dateISO) document.getElementById('deliveryDateInput').value=order.prep.dateISO;
+  }
   document.getElementById('deliveryMissingMsg').style.display=hasMissing?'block':'none';
   document.getElementById('deliveryModal').style.display='flex';
   updateMissingMsg();
@@ -8232,7 +8231,7 @@ function updateMissingMsg(){
   let hasMissing=false;
   order.items.forEach((it,i)=>{
     const chk=!!document.getElementById('dlv_'+i)?.checked;
-    const w=document.getElementById('reaWrap_'+i); if(w) w.style.display=chk?'flex':'none';     // « Réappro » seulement pour les lignes données
+    const w=document.getElementById('reaWrap_'+i); if(w) w.style.display=(chk&&deliveryMode!=='prep')?'flex':'none';     // « Réappro » seulement pour les lignes données (et jamais en préparation : c'est le magasin qui le gère)
     const gw=document.getElementById('giveWrap_'+i); if(gw) gw.style.display=chk?'flex':'none';
     let rest=it.qty;
     if(chk){ const gi=document.getElementById('give_'+i); let g=gi?parseInt(gi.value):it.qty; if(isNaN(g)) g=it.qty; g=Math.max(0,Math.min(g,it.qty)); rest=it.qty-g; }
@@ -8243,7 +8242,7 @@ function updateMissingMsg(){
 }
 function closeDeliveryModal(){
   document.getElementById('deliveryModal').style.display='none';
-  pendingMarkDoneId=null;
+  pendingMarkDoneId=null; deliveryMode='done';
 }
 function confirmMarkDone(){
   if(!pendingMarkDoneId) return;
@@ -8260,6 +8259,14 @@ function confirmMarkDone(){
   // Items non en stock (décochés) → bon fournisseur
   const missingItems=lines.filter(l=>l.g<l.it.qty).map(l=>Object.assign({},l.it,{qty:l.it.qty-l.g}));   // ce qui n'est pas donné : bon fournisseur + « restera à recevoir »
   update.reste=missingItems.map(m=>({code:m.code,nom:m.nom,qty:m.qty})); update.hasReste=missingItems.length>0;
+  if(deliveryMode==='prep'){   // « Préparée » : on note ce qui est donné / manque, SANS toucher au stock ni à l'état de la commande
+    const pr0=order.prep||{}, nowP=new Date().toISOString();
+    const savedLines=order.items.map(function(it,i){ const c=document.getElementById('dlv_'+i), g=document.getElementById('give_'+i), r=document.getElementById('rea_'+i); return {i:i,code:it.code,chk:!!(c&&c.checked),give:g?(parseInt(g.value)||null):null,rea:null}; });
+    const oid=pendingMarkDoneId;
+    closeDeliveryModal();
+    prepWrite(oid,{by:pr0.by||currentUser,at:pr0.at||nowP,ok:true,okBy:currentUser,okAt:nowP,dateISO:dateInput||'',lines:savedLines,manque:update.reste},update.reste.length?'🛠️ '+oid+' préparée, avec manque ⚠️':'🛠️ '+oid+' préparée');
+    return;
+  }
 
   const now=new Date().toISOString();
   const svc=orderSvc(order);   // le service de la commande décide du stock déduit (bleu = gros chantier, rouge = particulier)
