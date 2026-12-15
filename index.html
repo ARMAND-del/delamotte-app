@@ -500,6 +500,7 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="perm_chantiers"> 🏗️ Chantiers 001</label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="perm_dlm"> 🛠️ ATELIER DLM</label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="perm_couts"> 💶 Coûts (valeur des commandes)</label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;grid-column:1/-1"><input type="checkbox" id="perm_editorders"> ✏️ Modifier / supprimer / remettre en attente une commande (comptes Admin)</label>
           </div>
           
         </div>
@@ -5152,7 +5153,7 @@ function startSession(u){
   }
 
   // Apply permissions
-  const perms=getPermissions(USERS[u]);
+  const perms=getPermissions(Object.assign({},USERS[u],{main:u==='Magasin'}));
   const show=id=>document.getElementById(id)&&(document.getElementById(id).style.display='');
   const hide=id=>document.getElementById(id)&&(document.getElementById(id).style.display='none');
 
@@ -5211,6 +5212,8 @@ function startSession(u){
 function getExtraUsers(){try{return JSON.parse(localStorage.getItem('delamotte_extra_users')||'{}');}catch{return{};}}
 function saveExtraUsers(u){localStorage.setItem('delamotte_extra_users',JSON.stringify(u));}
 function getAllUsers(){return Object.assign({},USERS,getExtraUsers());}
+function myPerms(){ try{ const u=getAllUsers()[currentUser]||{role:currentRole}; return getPermissions(Object.assign({},u,{main:currentUser==='Magasin'})); }catch(e){ return {}; } }
+function canEditOrders(){ return currentRole==='admin'&&(currentUser==='Magasin'||!!myPerms().editorders); }
 
 function listenUsers(){
   db.collection('users').onSnapshot(snap=>{ readCount('users',snap.docChanges?snap.docChanges().length:snap.docs.length);
@@ -5225,14 +5228,14 @@ function listenUsers(){
 }
 // Permissions par défaut selon le rôle
 const ROLE_DEFAULTS={
-  admin:      {catalogue:true,orders:true,suivi:true,stats:true,reappro:true,inventaire:true,corbeille:true,users:true,chantiers:true,dlm:true,couts:true},
+  admin:      {catalogue:true,orders:true,suivi:true,stats:true,reappro:true,inventaire:true,corbeille:true,users:true,chantiers:true,dlm:true,couts:true,editorders:true},
   chef:       {catalogue:true,orders:true,suivi:true,stats:false,reappro:false,inventaire:false,corbeille:false,users:false,chantiers:false,dlm:false,couts:false},
   conducteur: {catalogue:true,orders:true,suivi:true,stats:false,reappro:false,inventaire:false,corbeille:false,users:false,chantiers:false,dlm:false,couts:true},
   comptable:  {catalogue:true,orders:true,suivi:false,stats:true,reappro:true,inventaire:false,corbeille:false,users:false,chantiers:false,dlm:false,couts:true},
   particulier:{catalogue:true,orders:true,suivi:true,stats:false,reappro:false,inventaire:false,corbeille:false,users:false,chantiers:false,dlm:false,couts:false},
   atelier:    {catalogue:true,orders:true,suivi:true,stats:false,reappro:false,inventaire:false,corbeille:false,users:false,chantiers:false,dlm:true,couts:false},
 };
-const ALL_PERMS=['catalogue','orders','suivi','stats','reappro','inventaire','corbeille','users','chantiers','dlm','couts'];
+const ALL_PERMS=['catalogue','orders','suivi','stats','reappro','inventaire','corbeille','users','chantiers','dlm','couts','editorders'];
 
 // ===== SERVICES : 'gros' (gros chantier) et 'particulier' (service 001) =====
 const SVC_LABEL={gros:'Gros chantier',particulier:'001 Particulier'};
@@ -5259,6 +5262,7 @@ function orderSvc(o){
 function retourSvc(r){ return r.service?r.service:(r.nomChantier?'particulier':'gros'); }
 
 function getPermissions(userData){
+  userData=userData||{};
   const role=userData.role;
   const base=Object.assign({},ROLE_DEFAULTS[role]||ROLE_DEFAULTS.chef);
   const gerePart=(role==='conducteur'&&svcsOf(userData).indexOf('particulier')!==-1);
@@ -5266,9 +5270,10 @@ function getPermissions(userData){
   if(role==='conducteur'&&svcsOf(userData).indexOf('gros')!==-1) base.dlm=true;   // par défaut : conducteurs gros chantier (modifiable)
   // les clés absentes du profil enregistré (ex. dlm, chantiers) prennent la valeur par défaut du rôle
   const perms=Object.assign({},base,userData.permissions||{});
-  if(role==='admin') ALL_PERMS.forEach(function(p){perms[p]=true;});
+  if(role==='admin'&&userData.main) ALL_PERMS.forEach(function(p){perms[p]=true;});   // le compte Magasin garde tout ; un autre compte Admin suit les cases cochées
   // la gestion des chantiers du service particulier : admin et conducteur de ce service uniquement
   if(role!=='admin'&&!gerePart) perms.chantiers=false;
+  if(role!=='admin') perms.editorders=false;
   // la valeur des commandes (prix) : uniquement admin, comptable et conducteurs, quelle que soit la case cochée
   perms.couts=!!perms.couts&&['admin','comptable','conducteur'].indexOf(role)!==-1;
   return perms;
@@ -5292,7 +5297,7 @@ function updatePermissionsFromRole(){
   const isAdmin=role==='admin';
   ALL_PERMS.forEach(p=>{
     const el=document.getElementById('perm_'+p);
-    if(el) el.disabled=isAdmin;
+    if(el) el.disabled=false;
   });
 }
 
@@ -5306,7 +5311,7 @@ function renderUsers(){
   document.getElementById('editUserOrigName').value='';
   updatePermissionsFromRole();
   updateConducteurSelect();
-  const ICONS={catalogue:'📦',orders:'📋',suivi:'📍',stats:'📊',reappro:'🔄',inventaire:'🏭',corbeille:'🗑️',users:'👤',chantiers:'🏗️',dlm:'🛠️',couts:'💶'};
+  const ICONS={catalogue:'📦',orders:'📋',suivi:'📍',stats:'📊',reappro:'🔄',inventaire:'🏭',corbeille:'🗑️',users:'👤',chantiers:'🏗️',dlm:'🛠️',couts:'💶',editorders:'✏️'};
   const ROLE_ORDER=['admin','comptable','conducteur','chef','atelier','particulier'];
   const ROLE_TITLE={admin:'🔑 Admin',comptable:'📊 Comptable',conducteur:'🦺 Conducteurs de travaux',chef:'👷 Chefs de chantier',atelier:'🛠️ Atelier',particulier:'🏠 Particuliers'};
   const rk=function(r){const i=ROLE_ORDER.indexOf(r);return i<0?99:i;};
@@ -5315,7 +5320,7 @@ function renderUsers(){
   let lastRole=null;
   document.getElementById('usersList').innerHTML=entries.map(([name,data])=>{
     const isAdmin=name==='Magasin';
-    const perms=getPermissions(data);
+    const perms=getPermissions(Object.assign({},data,{main:name==='Magasin'}));
     const permIcons=ALL_PERMS.filter(p=>perms[p]).map(p=>ICONS[p]).join(' ');
     const svcTag=(data.role==='chef'||data.role==='conducteur'||data.role==='atelier'||data.role==='particulier')?' · '+(userSvcValue(data)==='both'?'🔵🔴 Les 2 services':(userSvcValue(data)==='particulier'?'🔴 001 Particulier':'🔵 Gros chantier')):'';
     const roleLabel=(data.role==='admin'?'🔑 Admin':data.role==='conducteur'?'🦺 Conducteur':data.role==='comptable'?'📊 Comptable':data.role==='particulier'?'🏠 Particulier':data.role==='atelier'?'🛠️ Atelier':'👷 Chef')+svcTag;
@@ -5342,7 +5347,7 @@ function saveUser(){
   if(!name||!pass){showToast('Renseignez le nom et le mot de passe');return;}
   const permissions={};
   ALL_PERMS.forEach(p=>{const el=document.getElementById('perm_'+p);permissions[p]=el?el.checked:false;});
-  if(role==='admin') ALL_PERMS.forEach(p=>permissions[p]=true);
+  if(role==='admin'&&name==='Magasin') ALL_PERMS.forEach(p=>permissions[p]=true);
   const userData={pass,role,permissions};
   if(role==='chef'||role==='conducteur'||role==='atelier'||role==='particulier'){
     const v=document.getElementById('newUserService').value;
@@ -5371,8 +5376,8 @@ function editUser(name){
   const hasSvc=(data.role==='chef'||data.role==='conducteur'||data.role==='atelier'||data.role==='particulier');
   if(sv) sv.style.display=hasSvc?'':'none';
   const lb2=document.getElementById('newUserServiceLabel'); if(lb2) lb2.style.display=hasSvc?'':'none';
-  const perms=getPermissions(data);
-  ALL_PERMS.forEach(p=>{const el=document.getElementById('perm_'+p);if(el){el.checked=!!perms[p];el.disabled=data.role==='admin';}});
+  const perms=getPermissions(Object.assign({},data,{main:name==='Magasin'}));
+  ALL_PERMS.forEach(p=>{const el=document.getElementById('perm_'+p);if(el){el.checked=!!perms[p];el.disabled=(name==='Magasin');}});
   document.getElementById('userForm').scrollIntoView({behavior:'smooth'});
 }
 
@@ -6229,7 +6234,7 @@ function backupJson(){
 }
 
 // ===== VALEUR DES COMMANDES : visible uniquement par admin, comptable et conducteurs =====
-function canSeeValues(){ if(currentRole==='admin') return true; const u=getAllUsers()[currentUser]; return !!(u&&getPermissions(u).couts); }
+function canSeeValues(){ if(currentRole==='admin'&&currentUser==='Magasin') return true; return !!myPerms().couts; }
 function orderValue(o){
   let t=0, miss=0;
   (o.items||[]).forEach(function(i){ const pr=parseFloat((REFS_FOURN[i.code]||{}).prix)||0; if(!pr) miss++; t+=i.qty*pr; });
@@ -6704,7 +6709,7 @@ function setBnav(tab){ navHighlight(tab); }
 const CATS=['Toutes',...new Set(CATALOGUE.map(p=>p.cat))];
 // ===== CATÉGORIE « ATELIER DLM » du catalogue : visible uniquement pour les utilisateurs choisis par l'admin (case « ATELIER DLM ») =====
 const DLM_CAT='ATELIER DLM';
-function canSeeDlm(){ if(currentRole==='admin') return true; const u=getAllUsers()[currentUser]; return !!(u&&getPermissions(u).dlm); }
+function canSeeDlm(){ if(currentRole==='admin'&&currentUser==='Magasin') return true; return !!myPerms().dlm; }
 const FAV_CAT='Habituels';   // « ⭐ Habituels » : mes favoris + les articles que je commande le plus souvent
 CAT_ICON[FAV_CAT]='\u2B50';
 
@@ -7454,12 +7459,14 @@ function renderOrders(){
   document.getElementById('statsBar').innerHTML=`
     <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${pending}</div><div class="stat-label">En attente</div></div>`+totauxCard();
   const lateN=resteLateList().length; if(orderFilter==='late'&&!lateN) orderFilter='all';
-  document.getElementById('filterBar').innerHTML=['all','pending','done'].concat(lateN?['late']:[]).map(f=>`
+  const prepN=currentRole==='admin'?vis.filter(prepIsReady).length:0; if(orderFilter==='prep'&&!prepN) orderFilter='all';
+  document.getElementById('filterBar').innerHTML=['all','pending','done'].concat(lateN?['late']:[]).concat(prepN?['prep']:[]).map(f=>`
     <button class="filter-btn${orderFilter===f?' active':''}" onclick="setFilter('${f}')">
-      ${f==='all'?'Toutes':f==='pending'?'En attente':f==='late'?'⚠️ À relancer ('+lateN+')':'Traitées'}</button>`).join('');
+      ${f==='all'?'Toutes':f==='pending'?'En attente':f==='late'?'⚠️ À relancer ('+lateN+')':f==='prep'?'🛠️ Préparées, à traiter ('+prepN+')':'Traitées'}</button>`).join('');
   let filtered=getVisibleOrders(all);
   if(orderFilter==='pending')filtered=filtered.filter(o=>o.status==='pending');
   if(orderFilter==='late')filtered=filtered.filter(resteLate);
+  if(orderFilter==='prep')filtered=filtered.filter(prepIsReady);
   if(orderFilter==='done')filtered=filtered.filter(o=>o.status==='done');
   // Date filter
   const dateFrom=document.getElementById('dateFrom').value;
@@ -7485,12 +7492,13 @@ function renderOrders(){
     <div class="order-card">
       <div class="order-top">
         <span class="order-id">${o.id}</span>
-        ${isNewDone(o)?'<span class="done-new-tag">● nouvelle</span>':''}<span class="order-status ${o.status==='done'?'status-done':'status-pending'}">${o.status==='done'?'✅ Traitée'+(o.processedAt?' le '+fmtDT(o.processedAt):''):'En attente'}</span>
+        ${isNewDone(o)?'<span class="done-new-tag">● nouvelle</span>':''}<span class="order-status ${o.status==='done'?'status-done':'status-pending'}">${o.status==='done'?'✅ Traitée'+procBy(o)+(o.processedAt?' le '+fmtDT(o.processedAt):''):'En attente'}</span>
       </div>
       <div class="order-info"><b>${o.chantier}</b> - ${o.chef} - ${o.date} ${(()=>{const s=orderSvc(o);return '<span style="background:'+(s==='particulier'?'#fdecea':'#e8f4fd')+';color:'+(s==='particulier'?'#c0392b':'#2980b9')+';padding:1px 7px;border-radius:10px;font-size:0.72rem;font-weight:700">'+(s==='particulier'?'🔴 001 Particulier':'🔵 Gros chantier')+'</span>';})()} ${o.livraison?'<span style="background:'+(o.livraison==='chantier'?'#e8f4fd':'#e8f8e8')+';color:'+(o.livraison==='chantier'?'#2980b9':'#27ae60')+';padding:1px 7px;border-radius:10px;font-size:0.72rem;font-weight:700">'+(o.livraison==='chantier'?'🏗️ Chantier':'🏭 Entreprise')+'</span>':''}</div>
       <div class="order-info">${o.items.length} ref. - ${o.items.reduce((s,i)=>s+i.qty,0)} art.${o.comment?' - '+o.comment:''}</div>
       ${o.dateLivraison?`<div class="order-info" style="color:var(--green);font-weight:600">📅 Livraison estimée : ${o.dateLivraison}</div>`:''}
       ${resteHtml(o)}
+      ${prepBadgeHtml(o)}
       ${cmtPreviewHtml(o)}
       ${orderValueHtml(o)}
       ${orderEditInfoHtml(o)}
@@ -7499,12 +7507,46 @@ function renderOrders(){
         <button class="btn-print" onclick="printOrder('${o.id}')">Bon de commande</button>
         <button class="btn-print" style="background:var(--muted)" onclick="openCommentModal('${o.id}')">${cmtBtnLabel(o,true)}</button>
         ${currentRole==='admin'&&o.status==='pending'?`<button class="btn-print" style="background:#8e44ad" onclick="openStockModal('${o.id}')">📦 Bon fournisseur</button>`:''}
+        ${prepButtonsHtml(o)}
         ${currentRole==='admin'&&o.status==='pending'?`<button class="btn-done" onclick="markDone('${o.id}')">Traitee</button>`:''}
-        ${currentRole==='admin'&&o.status==='done'?`<button class="btn-print" style="background:var(--orange)" onclick="reopenOrder('${o.id}')">↩️ Remettre en attente</button>`:''}
-        ${currentRole==='admin'?`<button class="btn-print" style="background:#2980b9" onclick="openEditOrderModal('${o.id}')">✏️ Modifier</button>`:''}
-        ${currentRole==='admin'?`<button class="btn-del" onclick="deleteOrder('${o.id}')">Supprimer</button>`:''}
+        ${canEditOrders()&&o.status==='done'?`<button class="btn-print" style="background:var(--orange)" onclick="reopenOrder('${o.id}')">↩️ Remettre en attente</button>`:''}
+        ${canEditOrders()?`<button class="btn-print" style="background:#2980b9" onclick="openEditOrderModal('${o.id}')">✏️ Modifier</button>`:''}
+        ${canEditOrders()?`<button class="btn-del" onclick="deleteOrder('${o.id}')">Supprimer</button>`:''}
       </div>
     </div>`).join('');
+}
+// ===== préparation à deux (magasin seulement) : « je la prends » puis « préparée » ; le stock reste déduit au clic « Traitée » =====
+function procBy(o){ return (currentRole==='admin'&&o&&o.processedBy)?' par '+editEsc(o.processedBy):''; }
+function prepIsReady(o){ return !!(o&&o.status==='pending'&&o.prep&&o.prep.ok&&!o.deleted); }
+function prepBadgeHtml(o){
+  if(currentRole!=='admin'||!o||o.status!=='pending'||!o.prep||!o.prep.by) return '';
+  const p=o.prep, when=p.at?fmtDT(p.ok&&p.okAt?p.okAt:p.at):'';
+  return p.ok
+    ?'<div class="order-info" style="background:#e8f6ec;color:#1e7e45;border-radius:8px;padding:6px 10px;font-weight:700">🛠️ Préparée par '+editEsc(p.by)+(when?' · '+when:'')+'</div>'
+    :'<div class="order-info" style="background:#fff3e0;color:#b9570b;border-radius:8px;padding:6px 10px;font-weight:700">🔧 En préparation par '+editEsc(p.by)+(when?' · depuis '+when:'')+'</div>';
+}
+function prepButtonsHtml(o){
+  if(currentRole!=='admin'||!o||o.status!=='pending'||(o.prep&&o.prep.ok)) return '';
+  return o.prep&&o.prep.by
+    ?'<button class="btn-print" style="background:#1e7e45" onclick="prepDone(\''+o.id+'\')">🛠️ Préparée</button>'
+    :'<button class="btn-print" style="background:#e67e22" onclick="prepTake(\''+o.id+'\')">🔧 Je la prends</button>';
+}
+function prepWrite(id,prep,msg){
+  db.collection('orders').doc(id).update({prep:prep})
+    .then(function(){ showToast(msg); })
+    .catch(function(){ showToast('❌ Non enregistré, réessayez'); });
+}
+function prepTake(id){
+  const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
+  if(o.prep&&o.prep.by&&o.prep.by!==currentUser&&!confirm('Déjà prise par '+o.prep.by+'.\nLa prendre quand même ?')) return;
+  prepWrite(id,{by:currentUser,at:new Date().toISOString(),ok:false},'🔧 Vous préparez '+id);
+}
+function prepDone(id){
+  const o=getOrders().find(function(x){return x.id===id;}); if(!o||o.status!=='pending') return;
+  const pr=o.prep||{};
+  if(pr.by&&pr.by!==currentUser&&!confirm('Prise par '+pr.by+'.\nLa marquer préparée quand même ?')) return;
+  const now=new Date().toISOString();
+  prepWrite(id,{by:pr.by||currentUser,at:pr.at||now,ok:true,okBy:currentUser,okAt:now},'🛠️ '+id+' préparée');
 }
 function setFilter(f){orderFilter=f;renderOrders();}
 // ===== retrouver une commande par son numéro : dans la mémoire de l'appareil (0 lecture) sinon 1 seule lecture de ce document =====
@@ -7565,7 +7607,7 @@ function reopenOrder(id){
   if(!confirm(msg)) return;
   const batch=db.batch();
   undoOrderInto(batch,o,'annulation','Commande '+id+' remise en attente');
-  batch.update(db.collection('orders').doc(id),{status:'pending',dateLivraison:'',dateLivraisonISO:'',stockApplied:null,stockService:null,reste:null,hasReste:false,reopenedBy:currentUser,reopenedAt:new Date().toISOString()});
+  batch.update(db.collection('orders').doc(id),{status:'pending',dateLivraison:'',dateLivraisonISO:'',stockApplied:null,stockService:null,reste:null,hasReste:false,prep:null,reopenedBy:currentUser,reopenedAt:new Date().toISOString()});
   batch.commit().then(()=>showToast(ap.length?'Commande remise en attente, stock remis ↩️':'Commande remise en attente ↩️'))
     .catch(()=>showToast('❌ Non enregistré : rien n\'a été modifié'));
 }
@@ -7731,7 +7773,7 @@ function updateRetourBanner(){
 }
 function startRetourMode(){
   if(currentRole==='comptable'){showToast('Accès en lecture seule');return;}
-  const perms=getPermissions(getAllUsers()[currentUser]||{role:currentRole});
+  const perms=myPerms();
   if(!perms.catalogue){openRetourForm();return;}      // sans accès au catalogue : formulaire avec recherche
   if(!retourMode){ orderCartBackup=cart; cart=retourDraft; retourMode=true; }   // le panier de commande est mis de côté
   updateCartCount(); updateRetourBanner();
@@ -8115,6 +8157,7 @@ function resteRecu(id,idx){
 function markDone(id){
   const order=getOrders().find(o=>o.id===id);
   if(!order) return;
+  if(order.prep&&order.prep.by&&!order.prep.ok&&order.prep.by!==currentUser&&!confirm('En préparation par '+order.prep.by+'.\nLa traiter quand même ?')) return;
   pendingMarkDoneId=id;
   const svcO=orderSvc(order), icoO=svcIcon(svcO);
   document.getElementById('deliveryOrderId').textContent=id+' · '+icoO+' '+SVC_LABEL[svcO];
@@ -8438,7 +8481,7 @@ function renderSuivi(){
           ${cmtPreviewHtml(o)}
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <span class="order-status ${o.status==='done'?'status-done':'status-pending'}">${o.status==='done'?'✅ Traitée'+(o.processedAt?' le '+fmtDT(o.processedAt):''):'En attente'}</span>
+          <span class="order-status ${o.status==='done'?'status-done':'status-pending'}">${o.status==='done'?'✅ Traitée'+procBy(o)+(o.processedAt?' le '+fmtDT(o.processedAt):''):'En attente'}</span>
           <button class="btn-print" style="padding:5px 10px;font-size:0.75rem;background:#27ae60" onclick="reorderOrder('${o.id}')" title="Recommander : remettre ces références dans mon panier">🔁</button>
           <button class="btn-print" style="padding:5px 10px;font-size:0.75rem" onclick="printOrder('${o.id}')">🖨️</button>
           <button class="btn-print" style="padding:5px 10px;font-size:0.75rem;background:var(--muted)" onclick="openCommentModal('${o.id}')">${cmtBtnLabel(o,false)}</button>
@@ -10424,7 +10467,7 @@ let reapproStockCache={};
 // Le stock du réappro n'est plus écouté à chaque ouverture de l'appli (il coûtait des milliers de lectures) :
 // l'écoute démarre seulement quand on en a besoin (onglet Réappro, traitement / annulation d'une commande, bon de retour, réception), puis reste active jusqu'à la déconnexion.
 let reapproUnsub=null, reapproReady=false, reapproWait=[];
-function reapproAllowed(){ try{ return currentRole==='admin'||!!getPermissions(getAllUsers()[currentUser]||{role:currentRole}).reappro; }catch(e){ return currentRole==='admin'; } }
+function reapproAllowed(){ try{ return (currentRole==='admin'&&currentUser==='Magasin')||!!myPerms().reappro; }catch(e){ return currentRole==='admin'; } }
 function listenReapproStock(){
   if(reapproUnsub) return;
   reapproUnsub=db.collection('reappro_stock').onSnapshot(snap=>{ readCount('reappro_stock',snap.docChanges?snap.docChanges().length:snap.docs.length);
