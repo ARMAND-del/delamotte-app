@@ -6632,7 +6632,7 @@ function totauxFor(){
 }
 function totauxCard(){ const n=totauxFor(); return n===null?'':'<div class="stat-card"><div class="stat-num" style="color:#8e44ad">'+n+'</div><div class="stat-label">Total depuis le début</div></div>'; }
 // notification sur le téléphone de l'admin (service gratuit ntfy.sh, sans serveur ni Firebase) : arrive même appli fermée
-const PUSH_TOPIC='delamotte-c84dd21f57263fe278f4';
+const PUSH_TOPIC='delamotte-bcfb8d1bfad41880f19b';
 function pushPhone(title,msg){
   try{ fetch('https://ntfy.sh/'+PUSH_TOPIC+'?title='+encodeURIComponent(title)+'&priority=high&tags=package',{method:'POST',body:String(msg||''),mode:'no-cors',keepalive:true}).catch(function(){}); }catch(e){}
 }
