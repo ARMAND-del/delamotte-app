@@ -6633,10 +6633,21 @@ function totauxFor(){
 function totauxCard(){ const n=totauxFor(); return n===null?'':'<div class="stat-card"><div class="stat-num" style="color:#8e44ad">'+n+'</div><div class="stat-label">Total depuis le début</div></div>'; }
 // notification sur le téléphone de l'admin (service gratuit ntfy.sh, sans serveur ni Firebase) : arrive même appli fermée
 const PUSH_TOPIC='delamotte-bcfb8d1bfad41880f19b';
-function pushPhone(title,msg){
-  try{ fetch('https://ntfy.sh/'+PUSH_TOPIC+'?title='+encodeURIComponent(title)+'&priority=high&tags=package',{method:'POST',body:String(msg||''),mode:'no-cors',keepalive:true}).catch(function(){}); }catch(e){}
+function pushPhone(title,msg,cb){
+  const base='https://ntfy.sh/'+PUSH_TOPIC, q='?title='+encodeURIComponent(title)+'&priority=high&tags=package';
+  const done=function(t){ try{ if(cb) cb(t); }catch(e){} };
+  // 1) envoi normal (on lit la réponse de ntfy) ; 2) secours : autre méthode d'envoi ; 3) dernier secours : simple image
+  try{
+    fetch(base+q,{method:'POST',body:String(msg||''),keepalive:true}).then(function(r){ done(r.ok?'OK ('+r.status+')':'REFUSÉ par ntfy (code '+r.status+')'); }).catch(function(e1){
+      try{
+        fetch(base+'/publish'+q+'&message='+encodeURIComponent(String(msg||'')),{mode:'no-cors',keepalive:true}).then(function(){ done('envoyé (secours 1)'); }).catch(function(e2){
+          try{ new Image().src=base+'/publish'+q+'&message='+encodeURIComponent(String(msg||'')); done('envoyé (secours 2)'); }catch(e3){ done('BLOQUÉ : '+(e1&&e1.message||e1)); }
+        });
+      }catch(e){ done('BLOQUÉ : '+(e1&&e1.message||e1)); }
+    });
+  }catch(e){ done('ERREUR : '+(e&&e.message||e)); }
 }
-function pushTest(){ pushPhone('✅ Test DELAMOTTE','Si tu vois ce message, les notifications téléphone fonctionnent.'); showToast('📲 Message de test envoyé : regarde ton téléphone dans quelques secondes'); }
+function pushTest(){ showToast('📲 Envoi du test…'); pushPhone('✅ Test DELAMOTTE','Si tu vois ce message, les notifications téléphone fonctionnent.',function(t){ showToast('📲 ntfy : '+t+' — regarde ton téléphone'); }); }
 function closeInfoModal(){ document.getElementById('infoModal').style.display='none'; }
 function infoModalOpen(title,html){ document.getElementById('infoTitle').textContent=title; document.getElementById('infoBody').innerHTML=html; document.getElementById('infoModal').style.display='flex'; }
 // lectures par utilisateur : chaque téléphone envoie son compteur (admin seul le consulte)
