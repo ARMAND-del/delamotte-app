@@ -6634,16 +6634,17 @@ function totauxCard(){ const n=totauxFor(); return n===null?'':'<div class="stat
 // notification sur le téléphone de l'admin (service gratuit ntfy.sh, sans serveur ni Firebase) : arrive même appli fermée
 const PUSH_TOPIC='delamotte-bcfb8d1bfad41880f19b';
 function pushPhone(title,msg,cb){
-  const base='https://ntfy.sh/'+PUSH_TOPIC, q='?title='+encodeURIComponent(title)+'&priority=high&tags=package';
+  const base='https://ntfy.sh/'+PUSH_TOPIC, q='?title='+encodeURIComponent(title)+'&priority=high&tags=package&message='+encodeURIComponent(String(msg||''));
   const done=function(t){ try{ if(cb) cb(t); }catch(e){} };
-  // 1) envoi normal (on lit la réponse de ntfy) ; 2) secours : autre méthode d'envoi ; 3) dernier secours : simple image
+  // envoi par simple adresse (la même méthode qui marche dans le navigateur) ; si elle échoue, on essaie l'envoi classique puis une image
   try{
-    fetch(base+q,{method:'POST',body:String(msg||''),keepalive:true}).then(function(r){ done(r.ok?'OK ('+r.status+')':'REFUSÉ par ntfy (code '+r.status+')'); }).catch(function(e1){
+    fetch(base+'/publish'+q,{mode:'no-cors',keepalive:true,cache:'no-store'}).then(function(){ done('envoyé'); }).catch(function(e1){
+      const m1=(e1&&e1.message)||String(e1);
       try{
-        fetch(base+'/publish'+q+'&message='+encodeURIComponent(String(msg||'')),{mode:'no-cors',keepalive:true}).then(function(){ done('envoyé (secours 1)'); }).catch(function(e2){
-          try{ new Image().src=base+'/publish'+q+'&message='+encodeURIComponent(String(msg||'')); done('envoyé (secours 2)'); }catch(e3){ done('BLOQUÉ : '+(e1&&e1.message||e1)); }
+        fetch(base+'?title='+encodeURIComponent(title)+'&priority=high&tags=package',{method:'POST',body:String(msg||''),mode:'no-cors',keepalive:true}).then(function(){ done('envoyé (secours 1, erreur : '+m1+')'); }).catch(function(e2){
+          try{ new Image().src=base+'/publish'+q; done('envoyé (secours 2, erreurs : '+m1+' / '+((e2&&e2.message)||e2)+')'); }catch(e3){ done('BLOQUÉ : '+m1); }
         });
-      }catch(e){ done('BLOQUÉ : '+(e1&&e1.message||e1)); }
+      }catch(e){ done('BLOQUÉ : '+m1); }
     });
   }catch(e){ done('ERREUR : '+(e&&e.message||e)); }
 }
