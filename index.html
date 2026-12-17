@@ -93,7 +93,8 @@ try{ if(db.enablePersistence) db.enablePersistence({synchronizeTabs:true}).catch
   .btn-login:hover{background:var(--blue-dark);}
   .login-error{color:var(--red);font-size:0.85rem;margin-top:10px;text-align:center;display:none;}
   #app{display:none;flex-direction:column;min-height:100vh;}
-  @media(max-width:560px){#hdrTitle{display:none;}}   /* petit écran : le logo contient déjà le nom */
+  @media(max-width:560px){#hdrTitle{font-size:0.8rem !important;letter-spacing:0 !important;}#hdrLogoWrap{margin-right:5px !important;width:44px !important;height:44px !important;}#hdrLogo{width:70px !important;margin:-14px 0 0 -13px !important;}.dark-toggle{padding:6px 7px;}}
+  @media(max-width:380px){#hdrTitle{font-size:0.68rem !important;}.user-badge{max-width:92px !important;padding:4px 6px !important;}}
   .header{background:var(--blue);color:var(--white);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,0.2);}
   .hname{font-size:1.3rem;font-weight:800;letter-spacing:1px;}
   .hsub{font-size:0.7rem;opacity:0.8;}
