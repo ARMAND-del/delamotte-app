@@ -1,4 +1,4 @@
-const CACHE_NAME = 'delamotte-v60';
+const CACHE_NAME = 'delamotte-v61';
 self.addEventListener('install', e => {
   self.skipWaiting();
 });
@@ -9,5 +9,6 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 self.addEventListener('fetch', e => {
+  if (e.request.url.indexOf('ntfy.sh') !== -1) return;   // notifications téléphone : on laisse le navigateur envoyer directement
   e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });
