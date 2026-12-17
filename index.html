@@ -6633,23 +6633,33 @@ function totauxFor(){
 function totauxCard(){ const n=totauxFor(); return n===null?'':'<div class="stat-card"><div class="stat-num" style="color:#8e44ad">'+n+'</div><div class="stat-label">Total depuis le début</div></div>'; }
 // notification sur le téléphone de l'admin (service gratuit ntfy.sh, sans serveur ni Firebase) : arrive même appli fermée
 const PUSH_TOPIC='delamotte-bcfb8d1bfad41880f19b';
+// notifications téléphone : Discord (principal) + ntfy (secours silencieux)
+const DISCORD_HOOK='https://discord.com/api/webhooks/1583122071519764530/XvB9WDdkUvA9GWWBg3785shXM0RvRsZR7y_D2QsmubwK5jbxcoQbnhJJRkA2WxqRckIv';
 function pushPhone(title,msg,cb){
-  const url='https://ntfy.sh/'+PUSH_TOPIC+'/publish?title='+encodeURIComponent(title)+'&priority=high&tags=package&message='+encodeURIComponent(String(msg||''));
   const done=function(t){ try{ if(cb) cb(t); }catch(e){} };
-  // envoi comme quand on ouvre le lien dans le navigateur : page invisible chargée en arrière-plan (méthode qui marche sur iPhone)
+  const text='@everyone **'+title+'**\n'+String(msg||'');
+  try{
+    fetch(DISCORD_HOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:text,username:'Commandes DELAMOTTE'}),keepalive:true})
+      .then(function(r){ done(r.ok?'Discord OK ('+r.status+')':'Discord a REFUSÉ (code '+r.status+')'); })
+      .catch(function(e1){
+        // secours : envoi sous forme de formulaire (sans lecture de la réponse)
+        try{
+          const fd=new FormData(); fd.append('content',text); fd.append('username','Commandes DELAMOTTE');
+          fetch(DISCORD_HOOK,{method:'POST',body:fd,mode:'no-cors',keepalive:true}).then(function(){ done('Discord : envoyé (secours)'); }).catch(function(e2){ done('Discord BLOQUÉ : '+((e1&&e1.message)||e1)); });
+        }catch(e3){ done('Discord ERREUR : '+((e3&&e3.message)||e3)); }
+      });
+  }catch(e){ done('Discord ERREUR : '+((e&&e.message)||e)); }
+  // ntfy en plus (silencieux)
   try{
     const f=document.createElement('iframe');
     f.style.cssText='position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none;';
     f.setAttribute('aria-hidden','true'); f.referrerPolicy='no-referrer';
-    f.onload=function(){ done('envoyé'); };
-    f.src=url;
+    f.src='https://ntfy.sh/'+PUSH_TOPIC+'/publish?title='+encodeURIComponent(title)+'&priority=high&tags=package&message='+encodeURIComponent(String(msg||''));
     document.body.appendChild(f);
     setTimeout(function(){ try{ f.remove(); }catch(e){} },8000);
-  }catch(e){
-    try{ fetch(url,{mode:'no-cors',keepalive:true,referrerPolicy:'no-referrer'}).then(function(){ done('envoyé (secours)'); }).catch(function(e2){ done('BLOQUÉ : '+((e2&&e2.message)||e2)); }); }catch(e3){ done('ERREUR : '+((e3&&e3.message)||e3)); }
-  }
+  }catch(e){}
 }
-function pushTest(){ showToast('📲 Envoi du test…'); pushPhone('✅ Test DELAMOTTE','Si tu vois ce message, les notifications téléphone fonctionnent.',function(t){ showToast('📲 ntfy : '+t+' — regarde ton téléphone'); }); }
+function pushTest(){ showToast('📲 Envoi du test…'); pushPhone('✅ Test DELAMOTTE','Si tu vois ce message, les notifications téléphone fonctionnent.',function(t){ showToast('📲 '+t+' — regarde ton téléphone'); }); }
 function closeInfoModal(){ document.getElementById('infoModal').style.display='none'; }
 function infoModalOpen(title,html){ document.getElementById('infoTitle').textContent=title; document.getElementById('infoBody').innerHTML=html; document.getElementById('infoModal').style.display='flex'; }
 // lectures par utilisateur : chaque téléphone envoie son compteur (admin seul le consulte)
